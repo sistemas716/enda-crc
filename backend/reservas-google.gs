@@ -18,6 +18,7 @@ const CONFIG = {
   HOJA_RESERVAS: 'Reservas',
   HOJA_RESUMEN: 'Resumen fabricante',
   MAX_CANTIDAD: 10,
+  CIERRE: new Date('2026-12-09T00:00:00+01:00'), // 8 de diciembre a las 24:00, hora de Madrid
   ENTREGA: '18 y 19 de diciembre en las oficinas del club'
 };
 
@@ -62,6 +63,7 @@ function configurar() {
 
 /** Llamada desde la página al pulsar "Enviar reserva". */
 function enviarReserva(d) {
+  if (new Date() >= CONFIG.CIERRE) throw new Error('Los pedidos se cerraron el 8 de diciembre a las 24:00.');
   // --- Validación en el servidor ---
   const txt = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
   const nombre = txt(d && d.nombre, 120);

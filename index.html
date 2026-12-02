@@ -23,6 +23,14 @@
   .hero h1{margin:0;font-size:clamp(20px,4vw,28px);letter-spacing:.3px}
   .hero p{margin:2px 0 0;color:#c9d3ea;font-size:15px}
   .notice{background:#fff8d6;border:1px solid #f0d978;color:#5a4a00;border-radius:10px;padding:12px 14px;margin:20px 0 4px;font-size:15px}
+  .countdown{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;background:#fff;border:2px solid var(--gold);border-radius:10px;padding:12px 14px;margin:10px 0 4px}
+  .cd-label{font-size:15px;color:var(--navy)}
+  .cd-clock{display:flex;gap:8px}
+  .cd-unit{background:var(--navy);color:#fff;border-radius:8px;min-width:58px;padding:6px 8px;text-align:center;line-height:1.1}
+  .cd-unit b{display:block;font-size:24px;color:var(--gold);font-variant-numeric:tabular-nums}
+  .cd-unit span{font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  .countdown.closed{border-color:var(--err);background:#fdecea}
+  .countdown.closed .cd-label{color:var(--err);font-weight:700;font-size:17px}
   .delivery{background:var(--navy);color:#fff;border-left:6px solid var(--gold);border-radius:10px;padding:12px 14px;margin:10px 0 4px;font-size:16px}
   .delivery b{color:var(--gold)}
   .layout{display:grid;grid-template-columns:1fr 340px;gap:24px;align-items:start;padding:16px 0 48px}
@@ -140,6 +148,10 @@
 
 <main class="wrap">
   <div class="notice"><b>Esto es una reserva, no un pago.</b> Recogemos todas las reservas, hacemos un pedido conjunto al fabricante y te confirmamos la forma de pago. Ahora no tienes que pagar nada.</div>
+  <div class="countdown" id="countdown" aria-live="polite">
+    <div class="cd-label">Los pedidos se cierran el <b>8 de diciembre a las 24:00</b></div>
+    <div class="cd-clock" id="cdClock"></div>
+  </div>
   <div class="delivery">📦 <b>Entrega: 18 y 19 de diciembre</b> en las oficinas del club.</div>
 
   <div class="layout">
@@ -197,6 +209,9 @@ const PRODUCTS = [
     largo:[55,56.5,58,63,64,66.5,74,75,76,79,80,81] }
 ];
 const MAX_QTY = 10;
+// Cierre de pedidos: 8 de diciembre a las 24:00 (hora de Madrid)
+const CIERRE = new Date('2026-12-09T00:00:00+01:00');
+const cerrado = () => Date.now() >= CIERRE.getTime();
 let cart = [];
 
 const $ = s => document.querySelector(s);
@@ -219,6 +234,7 @@ function renderProducts(){
     const msg = el('div',{className:'added'});
     const add = el('button',{type:'button',className:'btn btn-gold',textContent:'Añadir a la reserva'});
     add.onclick = () => {
+      if(cerrado()){ msg.style.color='var(--err)'; msg.textContent='Los pedidos ya están cerrados.'; return; }
       if(!sel.value){ msg.style.color='var(--err)'; msg.textContent='Elige una talla primero.'; sel.focus(); return; }
       if(clampQ(qIn.value)<1){ msg.style.color='var(--err)'; msg.textContent='Pon al menos 1 unidad con el botón +.'; return; }
       addToCart(p, sel.value, clampQ(qIn.value));
@@ -293,7 +309,7 @@ function renderCart(){
   const box = $('#cart'); box.textContent='';
   const n = cart.reduce((s,l)=>s+l.cantidad,0);
   $('#count').textContent = n;
-  $('#goForm').disabled = n===0;
+  $('#goForm').disabled = n===0 || cerrado();
   if(!n){ box.append(el('p',{className:'cart-empty',textContent:'Todavía no has añadido ningún anorak. Elige talla y cantidad y pulsa «Añadir a la reserva». Puedes añadir varias tallas.'})); $('#form').classList.remove('show'); $('#goForm').style.display=''; return; }
   cart.forEach((l,i) => {
     const set = q => { if(q<=0) cart.splice(i,1); else l.cantidad=Math.min(MAX_QTY,q); renderCart(); };
@@ -315,6 +331,7 @@ $('#form').onsubmit = e => {
   e.preventDefault();
   const v = id => $('#'+id).value.trim();
   const err = $('#err'); err.textContent='';
+  if(cerrado()) return err.textContent='Los pedidos ya están cerrados.';
   if(!cart.length) return err.textContent='Añade al menos una prenda.';
   if(!v('nombre')) return err.textContent='Escribe tu nombre y apellidos.';
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) return err.textContent='Revisa el email: lo necesitamos para enviarte la confirmación.';
@@ -347,7 +364,23 @@ function showDone(res, email){
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
+function tick(){
+  const box=$('#countdown'), clock=$('#cdClock');
+  let ms=CIERRE.getTime()-Date.now();
+  if(ms<=0){
+    box.classList.add('closed');
+    box.querySelector('.cd-label').textContent='Pedidos cerrados. El plazo terminó el 8 de diciembre a las 24:00.';
+    clock.textContent='';
+    document.querySelectorAll('.card .btn-gold, .card select, .card .qty button, #goForm, #send').forEach(b=>b.disabled=true);
+    return false;
+  }
+  const s=Math.floor(ms/1000), parts=[[Math.floor(s/86400),'días'],[Math.floor(s%86400/3600),'horas'],[Math.floor(s%3600/60),'min'],[s%60,'seg']];
+  clock.textContent='';
+  parts.forEach(([v,l])=>clock.append(el('div',{className:'cd-unit'},[el('b',{textContent:String(v).padStart(2,'0')}),el('span',{textContent:l})])));
+  return true;
+}
 renderProducts(); renderGuide(); renderCart();
+if(tick()){ const iv=setInterval(()=>{ if(!tick()) { clearInterval(iv); renderCart(); tick(); } },1000); }
 </script>
 </body>
 </html>
