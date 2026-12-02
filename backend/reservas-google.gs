@@ -45,6 +45,53 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/**
+ * Rellena la pestaña "Resumen fabricante" con unidades e importe por producto y talla.
+ * La calcula el propio script, sin fórmulas, para que funcione con cualquier idioma de la hoja.
+ * No cuenta las filas con Estado = "Anulada".
+ */
+function actualizarResumen() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hoja = ss.getSheetByName(CONFIG.HOJA_RESERVAS);
+  const resumen = ss.getSheetByName(CONFIG.HOJA_RESUMEN) || ss.insertSheet(CONFIG.HOJA_RESUMEN);
+  const datos = hoja && hoja.getLastRow() > 1 ? hoja.getRange(2, 1, hoja.getLastRow() - 1, CABECERA.length).getValues() : [];
+  const orden = {};
+  Object.keys(PRODUCTOS).forEach(id => PRODUCTOS[id].tallas.forEach((t, i) => orden[PRODUCTOS[id].nombre + '|' + t] = i));
+  const acc = {};
+  datos.forEach(r => {
+    const producto = String(r[7]).trim(), talla = String(r[8]).trim(), estado = String(r[11]).trim().toLowerCase();
+    if (!producto || estado === 'anulada') return;
+    const k = producto + '|' + talla;
+    acc[k] = acc[k] || [producto, talla, 0, 0];
+    acc[k][2] += Number(r[9]) || 0;
+    acc[k][3] += Number(r[13]) || 0;
+  });
+  const filas = Object.keys(acc).sort((a, b) => {
+    const pa = acc[a][0], pb = acc[b][0];
+    if (pa !== pb) return pa < pb ? -1 : 1;
+    return (orden[a] ?? 99) - (orden[b] ?? 99);
+  }).map(k => acc[k]);
+  const totU = filas.reduce((s, f) => s + f[2], 0), totI = filas.reduce((s, f) => s + f[3], 0);
+  resumen.clear();
+  const tabla = [['Producto', 'Talla', 'Unidades', 'Importe (€)']].concat(filas.map(f => [f[0], "'" + f[1], f[2], f[3]]), [['TOTAL', '', totU, totI]]);
+  resumen.getRange(1, 1, tabla.length, 4).setValues(tabla);
+  resumen.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff');
+  resumen.getRange(tabla.length, 1, 1, 4).setFontWeight('bold').setBackground('#fff8d6');
+  resumen.getRange(2, 4, tabla.length - 1, 1).setNumberFormat('#,##0.00 "€"');
+  resumen.getRange(tabla.length + 2, 1).setValue('Actualizado: ' + Utilities.formatDate(new Date(), 'Europe/Madrid', 'dd/MM/yyyy HH:mm'));
+  resumen.autoResizeColumns(1, 4);
+}
+
+/** Añade el menú "Tienda CRC" a la hoja. */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Tienda CRC').addItem('Actualizar resumen', 'actualizarResumen').addToUi();
+}
+
+/** Si cambias algo en la pestaña Reservas (por ejemplo, Estado = Anulada), el resumen se recalcula. */
+function onEdit(e) {
+  if (e && e.range && e.range.getSheet().getName() === CONFIG.HOJA_RESERVAS) actualizarResumen();
+}
+
 /** Ejecuta esto una vez desde el editor: crea las hojas y concede permisos. */
 function configurar() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -52,11 +99,7 @@ function configurar() {
   hoja.getRange(1, 1, 1, CABECERA.length).setValues([CABECERA])
     .setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff');
   hoja.setFrozenRows(1);
-  const resumen = ss.getSheetByName(CONFIG.HOJA_RESUMEN) || ss.insertSheet(CONFIG.HOJA_RESUMEN);
-  resumen.clear();
-  resumen.getRange('A1').setFormula(
-    "=QUERY('" + CONFIG.HOJA_RESERVAS + "'!A:N,\"select H, I, sum(J), sum(N) where H is not null and L <> 'Anulada' group by H, I label H 'Producto', I 'Talla', sum(J) 'Unidades', sum(N) 'Importe (€)'\",1)"
-  );
+  actualizarResumen();
   MailApp.getRemainingDailyQuota(); // fuerza la petición de permiso de email
   Logger.log('Listo. Ahora: Implementar > Nueva implementación > Aplicación web.');
 }
@@ -104,6 +147,7 @@ function enviarReserva(d) {
     const safe = v => (typeof v === 'string' ? "'" + v : v);
     const filas = lineas.map(l => [pedido, fecha, nombre, email, telefono, jugador, categoria, l.producto, l.talla, l.cantidad, obs, 'Pendiente', l.precio, l.importe].map(safe));
     hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, CABECERA.length).setValues(filas);
+    try { actualizarResumen(); } catch (err) { console.error(err); }
   } finally {
     lock.releaseLock();
   }
