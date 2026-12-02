@@ -27,15 +27,26 @@
   .delivery b{color:var(--gold)}
   .layout{display:grid;grid-template-columns:1fr 340px;gap:24px;align-items:start;padding:16px 0 48px}
   @media (max-width:880px){.layout{grid-template-columns:1fr}}
-  .products{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+  .products{display:grid;gap:20px}
+  .card.single{display:grid;grid-template-columns:1fr 1fr}
+  @media (max-width:760px){.card.single{grid-template-columns:1fr}}
+  .gallery{border-right:1px solid var(--line);display:flex;flex-direction:column}
+  @media (max-width:760px){.gallery{border-right:0}}
+  .card.single .img{height:440px;border-bottom:0}
+  @media (max-width:600px){.card.single .img{height:340px}}
+  .thumbs{display:flex;gap:8px;justify-content:center;padding:0 14px 14px}
+  .thumbs button{width:64px;height:64px;padding:2px;border:2px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
+  .thumbs button.on{border-color:var(--gold)}
+  .thumbs img{width:100%;height:100%;object-fit:cover;border-radius:5px}
+  .color{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+  .dot{width:16px;height:16px;border-radius:50%;background:#1b2550;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
   .card{background:var(--card);border-radius:var(--radius);box-shadow:0 1px 3px rgba(11,31,75,.08),0 6px 20px rgba(11,31,75,.06);overflow:hidden;display:flex;flex-direction:column}
   .card .img{background:#fff;height:320px;padding:14px;border-bottom:1px solid var(--line)}
   .card .img img{display:block;width:100%;height:100%;object-fit:contain}
   @media (max-width:600px){.card .img{height:280px}}
-  .card .desc{min-height:5.8em}
   .card .buy{margin-top:auto;display:flex;flex-direction:column;gap:10px}
   .card .body{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1}
-  .card h2{margin:0;font-size:19px;color:var(--navy);min-height:2.6em}
+  .card h2{margin:0;font-size:24px;color:var(--navy)}
   @media (max-width:600px){.card h2{min-height:0}}
   .card .desc{margin:0;color:var(--muted);font-size:14px}
   .price{font-weight:700;color:var(--navy)}
@@ -109,7 +120,7 @@
   #guiaTallas{display:grid;grid-template-columns:1fr;gap:8px}
   @media (max-width:700px){
     .only-wide{display:none} .only-narrow{display:block}
-    #guiaTallas{grid-template-columns:1fr 1fr;gap:12px}
+    #guiaTallas{grid-template-columns:1fr}
     .vt{font-size:13px} .vt th,.vt td{padding:5px 4px}
   }
   .zoom-hint{font-size:13px;color:var(--muted);margin:8px 0 0}
@@ -177,15 +188,10 @@
 
 <script>
 const PRODUCTS = [
-  { id:'softshell', nombre:'Chaqueta Softshell Century CRC', precio:55,
-    desc:'Softshell azul marino de 3 capas (94% poliéster, 6% spandex) con forro polar en el cuello. Bolsillos laterales y de pecho con cremallera. Resistente al agua, al viento y al frío. Escudo CRC bordado.',
-    img:'img/softshell.jpg', tablaImg:'img/tallas-softshell.png',
-    tallas:['4/6','8/10','12/14','S','M','L','XL','XXL','3XL','4XL'],
-    pecho:[45.5,48,50,53.5,58,60.5,63.5,66,71,73],
-    largo:[54.5,56.5,60,64,73,75.5,77.5,78.5,82.5,85] },
   { id:'chaqueton', nombre:'Anorak Sugon CRC', precio:50,
-    desc:'Anorak acolchado 3/4 azul royal (100% nylon) con capucha desmontable, bolsillos con cremallera y bolsillo interior. Escudo CRC bordado.',
-    img:'img/anorak.jpg', tablaImg:'img/tallas-anorak.png',
+    color:'Azul marino',
+    desc:'Anorak acolchado 3/4 en azul marino (100% nylon) con detalles blancos en los hombros. Capucha desmontable, bolsillos con cremallera y bolsillo interior. Escudo CRC Pozuelo Rugby bordado en amarillo.',
+    imgs:['img/anorak-marino.jpg','img/anorak-marino-modelo.jpg'], tablaImg:'img/tallas-anorak.png',
     tallas:['4','6','8','10','12','14','S','M','L','XL','XXL','3XL'],
     pecho:[41.5,43,44,46.5,48.5,50,56,57,59,61,63,65],
     largo:[55,56.5,58,63,64,66.5,74,75,76,79,80,81] }
@@ -225,10 +231,15 @@ function renderProducts(){
     ]);
     chart.onclick = () => openZoom(p);
     const priceTxt = p.precio ? euro(p.precio).replace(/,00/,'') : 'Precio a confirmar';
-    box.append(el('article',{className:'card'},[
-      el('div',{className:'img'},[el('img',{src:p.img,alt:p.nombre})]),
+    const main = el('img',{src:p.imgs[0],alt:p.nombre+' en '+p.color});
+    const thumbs = el('div',{className:'thumbs'});
+    p.imgs.forEach((src,i)=>{ const b=el('button',{type:'button',className:i?'':'on',ariaLabel:'Ver foto '+(i+1)},[el('img',{src,alt:''})]);
+      b.onclick=()=>{ main.src=src; thumbs.querySelectorAll('button').forEach(x=>x.className=''); b.className='on'; }; thumbs.append(b); });
+    box.append(el('article',{className:'card single'},[
+      el('div',{className:'gallery'},[el('div',{className:'img'},[main]), thumbs]),
       el('div',{className:'body'},[
         el('h2',{textContent:p.nombre}),
+        el('div',{className:'color'},[el('span',{className:'dot'}), document.createTextNode('Color: '+p.color)]),
         el('div',{className:'price',textContent:priceTxt}),
         el('p',{className:'desc',textContent:p.desc}),
         chart,
@@ -283,7 +294,7 @@ function renderCart(){
   const n = cart.reduce((s,l)=>s+l.cantidad,0);
   $('#count').textContent = n;
   $('#goForm').disabled = n===0;
-  if(!n){ box.append(el('p',{className:'cart-empty',textContent:'Todavía no has añadido ninguna prenda. Puedes reservar solo una de las dos o ambas: elige talla y cantidad y pulsa «Añadir a la reserva».'})); $('#form').classList.remove('show'); $('#goForm').style.display=''; return; }
+  if(!n){ box.append(el('p',{className:'cart-empty',textContent:'Todavía no has añadido ningún anorak. Elige talla y cantidad y pulsa «Añadir a la reserva». Puedes añadir varias tallas.'})); $('#form').classList.remove('show'); $('#goForm').style.display=''; return; }
   cart.forEach((l,i) => {
     const set = q => { if(q<=0) cart.splice(i,1); else l.cantidad=Math.min(MAX_QTY,q); renderCart(); };
     const m = el('button',{type:'button',textContent:'−',ariaLabel:'Una menos'}); m.onclick=()=>set(l.cantidad-1);

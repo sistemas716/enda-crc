@@ -23,7 +23,6 @@ const CONFIG = {
 
 // Deben coincidir con los productos de Index.html
 const PRODUCTOS = {
-  softshell: { nombre: 'Chaqueta Softshell Century CRC', precio: 55, tallas: ['4/6','8/10','12/14','S','M','L','XL','XXL','3XL','4XL'] },
   chaqueton: { nombre: 'Anorak Sugon CRC', precio: 50, tallas: ['4','6','8','10','12','14','S','M','L','XL','XXL','3XL'] }
 };
 
