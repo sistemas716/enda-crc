@@ -22,11 +22,11 @@ const CONFIG = {
 
 // Deben coincidir con los productos de Index.html
 const PRODUCTOS = {
-  softshell: { nombre: 'Chaqueta Softshell Century CRC', tallas: ['4/6','8/10','12/14','S','M','L','XL','XXL','3XL','4XL'] },
-  chaqueton: { nombre: 'Anorak Sugon CRC', tallas: ['4','6','8','10','12','14','S','M','L','XL','XXL','3XL'] }
+  softshell: { nombre: 'Chaqueta Softshell Century CRC', precio: 55, tallas: ['4/6','8/10','12/14','S','M','L','XL','XXL','3XL','4XL'] },
+  chaqueton: { nombre: 'Anorak Sugon CRC', precio: 50, tallas: ['4','6','8','10','12','14','S','M','L','XL','XXL','3XL'] }
 };
 
-const CABECERA = ['Nº reserva','Fecha','Nombre','Email','Teléfono','Jugador/a','Categoría','Producto','Talla','Cantidad','Observaciones','Estado'];
+const CABECERA = ['Nº reserva','Fecha','Nombre','Email','Teléfono','Jugador/a','Categoría','Producto','Talla','Cantidad','Observaciones','Estado','Precio ud. (€)','Importe (€)'];
 
 function doGet() {
   return ContentService.createTextOutput('Tienda CRC: servicio de reservas activo.');
@@ -48,15 +48,13 @@ function doPost(e) {
 function configurar() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const hoja = ss.getSheetByName(CONFIG.HOJA_RESERVAS) || ss.insertSheet(CONFIG.HOJA_RESERVAS);
-  if (hoja.getLastRow() === 0) {
-    hoja.appendRow(CABECERA);
-    hoja.getRange(1, 1, 1, CABECERA.length).setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff');
-    hoja.setFrozenRows(1);
-  }
+  hoja.getRange(1, 1, 1, CABECERA.length).setValues([CABECERA])
+    .setFontWeight('bold').setBackground('#0b1f4b').setFontColor('#ffffff');
+  hoja.setFrozenRows(1);
   const resumen = ss.getSheetByName(CONFIG.HOJA_RESUMEN) || ss.insertSheet(CONFIG.HOJA_RESUMEN);
   resumen.clear();
   resumen.getRange('A1').setFormula(
-    "=QUERY('" + CONFIG.HOJA_RESERVAS + "'!A:L,\"select H, I, sum(J) where H is not null and L <> 'Anulada' group by H, I label H 'Producto', I 'Talla', sum(J) 'Unidades'\",1)"
+    "=QUERY('" + CONFIG.HOJA_RESERVAS + "'!A:N,\"select H, I, sum(J), sum(N) where H is not null and L <> 'Anulada' group by H, I label H 'Producto', I 'Talla', sum(J) 'Unidades', sum(N) 'Importe (€)'\",1)"
   );
   MailApp.getRemainingDailyQuota(); // fuerza la petición de permiso de email
   Logger.log('Listo. Ahora: Implementar > Nueva implementación > Aplicación web.');
@@ -82,7 +80,7 @@ function enviarReserva(d) {
     if (!p || p.tallas.indexOf(String(l.talla)) < 0 || !(cant >= 1 && cant <= CONFIG.MAX_CANTIDAD)) {
       throw new Error('Hay una prenda con talla o cantidad no válida.');
     }
-    return { producto: p.nombre, talla: String(l.talla), cantidad: cant };
+    return { producto: p.nombre, talla: String(l.talla), cantidad: cant, precio: p.precio, importe: p.precio * cant };
   });
   if (!lineas.length) throw new Error('La reserva está vacía.');
 
@@ -98,23 +96,26 @@ function enviarReserva(d) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let hoja = ss.getSheetByName(CONFIG.HOJA_RESERVAS);
-    if (!hoja) { configurar(); hoja = ss.getSheetByName(CONFIG.HOJA_RESERVAS); }
+    if (!hoja || hoja.getRange(1, CABECERA.length).getValue() !== CABECERA[CABECERA.length - 1]) { configurar(); hoja = ss.getSheetByName(CONFIG.HOJA_RESERVAS); }
     const fecha = new Date();
     // Un apóstrofo delante evita que Sheets interprete "8/10" como fecha o texto con "=" como fórmula.
     const safe = v => (typeof v === 'string' ? "'" + v : v);
-    const filas = lineas.map(l => [pedido, fecha, nombre, email, telefono, jugador, categoria, l.producto, l.talla, l.cantidad, obs, 'Pendiente'].map(safe));
+    const filas = lineas.map(l => [pedido, fecha, nombre, email, telefono, jugador, categoria, l.producto, l.talla, l.cantidad, obs, 'Pendiente', l.precio, l.importe].map(safe));
     hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, CABECERA.length).setValues(filas);
   } finally {
     lock.releaseLock();
   }
 
   // --- Emails ---
+  const total = lineas.reduce((s, l) => s + l.importe, 0);
+  const eur = n => n.toFixed(2).replace('.', ',') + ' €';
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const tabla = '<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">' +
-    '<tr style="background:#0b1f4b;color:#fff"><th style="padding:6px 10px;text-align:left">Prenda</th><th style="padding:6px 10px">Talla</th><th style="padding:6px 10px">Cantidad</th></tr>' +
-    lineas.map(l => '<tr><td style="padding:6px 10px;border-bottom:1px solid #ddd">' + esc(l.producto) + '</td><td style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:center">' + esc(l.talla) + '</td><td style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:center">' + l.cantidad + '</td></tr>').join('') +
+    '<tr style="background:#0b1f4b;color:#fff"><th style="padding:6px 10px;text-align:left">Prenda</th><th style="padding:6px 10px">Talla</th><th style="padding:6px 10px">Cantidad</th><th style="padding:6px 10px;text-align:right">Importe</th></tr>' +
+    lineas.map(l => '<tr><td style="padding:6px 10px;border-bottom:1px solid #ddd">' + esc(l.producto) + '</td><td style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:center">' + esc(l.talla) + '</td><td style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:center">' + l.cantidad + '</td><td style="padding:6px 10px;border-bottom:1px solid #ddd;text-align:right">' + eur(l.importe) + '</td></tr>').join('') +
+    '<tr><td colspan="3" style="padding:8px 10px;text-align:right"><b>Total</b></td><td style="padding:8px 10px;text-align:right"><b>' + eur(total) + '</b></td></tr>' +
     '</table>';
-  const textoPlano = lineas.map(l => '- ' + l.producto + ' · talla ' + l.talla + ' · ' + l.cantidad + ' ud.').join('\n');
+  const textoPlano = lineas.map(l => '- ' + l.producto + ' · talla ' + l.talla + ' · ' + l.cantidad + ' ud. · ' + eur(l.importe)).join('\n') + '\nTotal: ' + eur(total);
 
   const cuerpo =
     '<div style="font-family:Arial,sans-serif;color:#14213d;max-width:560px">' +
@@ -124,7 +125,7 @@ function enviarReserva(d) {
     '<p>Hemos recibido tu reserva <b>' + pedido + '</b>:</p>' + tabla +
     (jugador ? '<p>Jugador/a: ' + esc(jugador) + ' · ' + esc(categoria) + '</p>' : '<p>Categoría: ' + esc(categoria) + '</p>') +
     (obs ? '<p>Observaciones: ' + esc(obs) + '</p>' : '') +
-    '<p style="background:#fff8d6;padding:10px 12px;border-radius:6px"><b>Esto es una reserva, no un pago.</b> Enviaremos el pedido conjunto al fabricante y te confirmaremos precio, plazo de entrega y forma de pago.</p>' +
+    '<p style="background:#fff8d6;padding:10px 12px;border-radius:6px"><b>Esto es una reserva, no un pago.</b> Enviaremos el pedido conjunto al fabricante y te confirmaremos el plazo de entrega y la forma de pago. Ahora no tienes que pagar nada.</p>' +
     '<p>Si necesitas cambiar algo, responde a este email indicando tu número de reserva.</p>' +
     '<p>Un saludo,<br>' + esc(CONFIG.CLUB_NOMBRE) + '</p></div></div>';
 
@@ -133,7 +134,7 @@ function enviarReserva(d) {
   if (clubEmail) opts.replyTo = clubEmail;
   MailApp.sendEmail(email, 'Hemos recibido tu reserva ' + pedido + ' – Tienda ' + CONFIG.CLUB_NOMBRE,
     'Hola ' + nombre + ',\n\nHemos recibido tu reserva ' + pedido + ':\n' + textoPlano +
-    '\n\nEsto es una reserva, no un pago. Te confirmaremos precio, plazo y forma de pago.\n\n' + CONFIG.CLUB_NOMBRE, opts);
+    '\n\nEsto es una reserva, no un pago. Te confirmaremos el plazo de entrega y la forma de pago.\n\n' + CONFIG.CLUB_NOMBRE, opts);
 
   if (clubEmail && CONFIG.AVISAR_AL_CLUB) {
     MailApp.sendEmail({
@@ -143,5 +144,5 @@ function enviarReserva(d) {
     });
   }
 
-  return { pedido: pedido };
+  return { pedido: pedido, total: total };
 }
