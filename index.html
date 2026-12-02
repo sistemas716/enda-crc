@@ -23,6 +23,8 @@
   .hero h1{margin:0;font-size:clamp(20px,4vw,28px);letter-spacing:.3px}
   .hero p{margin:2px 0 0;color:#c9d3ea;font-size:15px}
   .notice{background:#fff8d6;border:1px solid #f0d978;color:#5a4a00;border-radius:10px;padding:12px 14px;margin:20px 0 4px;font-size:15px}
+  .delivery{background:var(--navy);color:#fff;border-left:6px solid var(--gold);border-radius:10px;padding:12px 14px;margin:10px 0 4px;font-size:16px}
+  .delivery b{color:var(--gold)}
   .layout{display:grid;grid-template-columns:1fr 340px;gap:24px;align-items:start;padding:16px 0 48px}
   @media (max-width:880px){.layout{grid-template-columns:1fr}}
   .products{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
@@ -126,7 +128,8 @@
 </header>
 
 <main class="wrap">
-  <div class="notice"><b>Esto es una reserva, no un pago.</b> Recogemos todas las reservas, hacemos un pedido conjunto al fabricante y te confirmamos el plazo de entrega y la forma de pago. Ahora no tienes que pagar nada.</div>
+  <div class="notice"><b>Esto es una reserva, no un pago.</b> Recogemos todas las reservas, hacemos un pedido conjunto al fabricante y te confirmamos la forma de pago. Ahora no tienes que pagar nada.</div>
+  <div class="delivery">📦 <b>Entrega: 18 y 19 de diciembre</b> en las oficinas del club.</div>
 
   <div class="layout">
     <section class="products" id="products"></section>
@@ -327,7 +330,7 @@ function showDone(res, email){
     el('h3',{textContent:'¡Reserva recibida!'}),
     el('p',{},[document.createTextNode('Tu número de reserva es '), el('code',{textContent:res.pedido})]),
     el('p',{textContent:'Te hemos enviado un email a '+email+' con el resumen. Si no lo ves, mira en la carpeta de spam.'}),
-    el('p',{textContent:'El club te contactará cuando el pedido esté confirmado con el fabricante.'}),
+    el('p',{textContent:'Entrega: 18 y 19 de diciembre en las oficinas del club. El club te contactará para confirmar el pedido y la forma de pago.'}),
     again
   ]));
   window.scrollTo({top:0,behavior:'smooth'});

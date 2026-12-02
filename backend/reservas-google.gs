@@ -17,7 +17,8 @@ const CONFIG = {
   AVISAR_AL_CLUB: true,
   HOJA_RESERVAS: 'Reservas',
   HOJA_RESUMEN: 'Resumen fabricante',
-  MAX_CANTIDAD: 10
+  MAX_CANTIDAD: 10,
+  ENTREGA: '18 y 19 de diciembre en las oficinas del club'
 };
 
 // Deben coincidir con los productos de Index.html
@@ -125,7 +126,8 @@ function enviarReserva(d) {
     '<p>Hemos recibido tu reserva <b>' + pedido + '</b>:</p>' + tabla +
     (jugador ? '<p>Jugador/a: ' + esc(jugador) + ' · ' + esc(categoria) + '</p>' : '<p>Categoría: ' + esc(categoria) + '</p>') +
     (obs ? '<p>Observaciones: ' + esc(obs) + '</p>' : '') +
-    '<p style="background:#fff8d6;padding:10px 12px;border-radius:6px"><b>Esto es una reserva, no un pago.</b> Enviaremos el pedido conjunto al fabricante y te confirmaremos el plazo de entrega y la forma de pago. Ahora no tienes que pagar nada.</p>' +
+    '<p style="background:#fff8d6;padding:10px 12px;border-radius:6px"><b>Esto es una reserva, no un pago.</b> Enviaremos el pedido conjunto al fabricante y te confirmaremos la forma de pago. Ahora no tienes que pagar nada.</p>' +
+    '<p style="background:#0b1f4b;color:#fff;padding:10px 12px;border-radius:6px;border-left:6px solid #f2c200">📦 <b>Entrega:</b> ' + esc(CONFIG.ENTREGA) + '.</p>' +
     '<p>Si necesitas cambiar algo, responde a este email indicando tu número de reserva.</p>' +
     '<p>Un saludo,<br>' + esc(CONFIG.CLUB_NOMBRE) + '</p></div></div>';
 
@@ -134,7 +136,7 @@ function enviarReserva(d) {
   if (clubEmail) opts.replyTo = clubEmail;
   MailApp.sendEmail(email, 'Hemos recibido tu reserva ' + pedido + ' – Tienda ' + CONFIG.CLUB_NOMBRE,
     'Hola ' + nombre + ',\n\nHemos recibido tu reserva ' + pedido + ':\n' + textoPlano +
-    '\n\nEsto es una reserva, no un pago. Te confirmaremos el plazo de entrega y la forma de pago.\n\n' + CONFIG.CLUB_NOMBRE, opts);
+    '\n\nEsto es una reserva, no un pago. Te confirmaremos la forma de pago.\nEntrega: ' + CONFIG.ENTREGA + '.\n\n' + CONFIG.CLUB_NOMBRE, opts);
 
   if (clubEmail && CONFIG.AVISAR_AL_CLUB) {
     MailApp.sendEmail({
