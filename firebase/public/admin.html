@@ -28,6 +28,7 @@
   <div id="app" class="oculto">
     <nav class="tabs" role="tablist">
       <button type="button" data-tab="pedidos" class="on">Pedidos</button>
+      <button type="button" data-tab="cobros">Cobros</button>
       <button type="button" data-tab="resumen">Resumen fabricante</button>
       <button type="button" data-tab="importar">Importar de la hoja</button>
       <button type="button" data-tab="ajustes">Ajustes</button>
@@ -58,6 +59,21 @@
             <tbody id="filas"></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- COBROS -->
+    <section data-panel="cobros" class="oculto">
+      <div class="stats" id="cobStats"></div>
+      <div class="panel">
+        <h2>Cobrado por método</h2>
+        <table class="lineas" id="cobMetodos" style="max-width:620px"></table>
+        <h2 style="margin-top:22px">Pendiente de cobro</h2>
+        <table class="lineas" id="cobPendiente" style="max-width:620px"></table>
+        <h2 style="margin-top:22px">Cobros por día</h2>
+        <table class="lineas" id="cobDias" style="max-width:620px"></table>
+        <p class="mini" id="cobNota"></p>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCsvCobros">Descargar detalle de cobros (CSV)</button>
       </div>
     </section>
 
@@ -166,6 +182,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('[data-panel]').forEach(p => p.classList.toggle('oculto', p.dataset.panel !== b.dataset.tab));
   if (b.dataset.tab === 'resumen') pintarResumen();
+  if (b.dataset.tab === 'cobros') pintarCobros();
   if (b.dataset.tab === 'ajustes') cargarAjustes();
 });
 
@@ -176,6 +193,7 @@ function arrancar() {
       .sort((a, b) => String(a.numero || a.id).localeCompare(String(b.numero || b.id), 'es', { numeric: true }));
     pintarPedidos();
     if (!$('[data-panel=resumen]').classList.contains('oculto')) pintarResumen();
+    if (!$('[data-panel=cobros]').classList.contains('oculto')) pintarCobros();
   }, e => { console.error(e); $('#filas').textContent = ''; $('#filas').append(el('tr', {}, el('td', { colSpan: 10, className: 'err', textContent: 'No se han podido cargar los pedidos: ' + e.message }))); });
   ['#fBuscar', '#fPago', '#fEstado', '#fEntrega'].forEach(s => $(s).oninput = pintarPedidos);
   onSnapshot(doc(db, 'config', 'tienda'), s => {
@@ -321,6 +339,53 @@ $('#btnCsv').onclick = () => {
   const filas = [['Nº reserva', 'Fecha', 'Nombre', 'Email', 'Teléfono', 'Jugador/a', 'Categoría', 'Talla', 'Cantidad', 'Importe', 'Total pedido', 'Estado', 'Pago', 'Listo', 'Entregado', 'Observaciones', 'Notas']];
   filtrados().forEach(p => (p.lineas || []).forEach(l => filas.push([p.numero || p.id, fechaTxt(p.fecha), p.nombre, p.email, p.telefono, p.jugador, p.categoria, l.talla, l.cantidad, String(l.importe).replace('.', ','), String(p.total).replace('.', ','), p.estado === 'anulada' ? 'Anulada' : 'Activa', ESTADO_PAGO[p.pago || 'pendiente'], p.listo ? 'Sí' : '', p.entregado ? 'Sí' : '', p.observaciones, p.notas])));
   descargar('pedidos-crc.csv', filas);
+};
+
+// ---------- Cobros ----------
+const METODOS = { tarjeta: '💳 Tarjeta', bizum: '📱 Bizum (TPV)', manual: '🏦 Transferencia / Bizum manual' };
+const metodoDe = p => p.pagadoCon === 'tarjeta' || p.pagadoCon === 'bizum' ? p.pagadoCon : 'manual';
+const esPrueba = p => !!(p.redsys && p.redsys.entorno === 'test');
+function datosCobros() {
+  const act = pedidos.filter(p => p.estado !== 'anulada');
+  const pruebas = act.filter(esPrueba);
+  const reales = act.filter(p => !esPrueba(p));
+  const cobrados = reales.filter(p => p.pago === 'validado');
+  const recibidos = reales.filter(p => p.pago === 'recibido');
+  const pendientes = reales.filter(p => (p.pago || 'pendiente') === 'pendiente');
+  return { reales, cobrados, recibidos, pendientes, pruebas, anuladas: pedidos.filter(p => p.estado === 'anulada') };
+}
+function pintarCobros() {
+  const d = datosCobros(); const sum = a => a.reduce((s, p) => s + (Number(p.total) || 0), 0);
+  const total = sum(d.reales), cobrado = sum(d.cobrados);
+  const st = $('#cobStats'); st.textContent = '';
+  [[euro(total), 'total vendido (' + d.reales.length + ' reservas)'], [euro(cobrado), 'cobrado (' + d.cobrados.length + ')'],
+   [euro(total - cobrado), 'pendiente de cobro (' + (d.recibidos.length + d.pendientes.length) + ')'],
+   [total ? Math.round(cobrado / total * 100) + ' %' : '—', 'cobrado sobre el total']]
+    .forEach(([v, t]) => st.append(el('div', { className: 'stat' }, [el('b', { textContent: v }), el('span', { textContent: t })])));
+  const tabla = (t, cab, filas, pie) => { t.textContent = '';
+    t.append(el('thead', {}, el('tr', {}, cab.map((h, i) => el('th', { className: i ? 'num' : '', textContent: h })))));
+    t.append(el('tbody', {}, filas.map(f => el('tr', {}, f.map((v, i) => el('td', { className: i ? 'num' : '', textContent: v }))))));
+    if (pie) t.append(el('tfoot', {}, el('tr', {}, pie.map((v, i) => el('td', { className: i ? 'num' : '', textContent: v }))))); };
+  const porMet = Object.keys(METODOS).map(k => { const a = d.cobrados.filter(p => metodoDe(p) === k); return [METODOS[k], a.length, euro(sum(a))]; });
+  tabla($('#cobMetodos'), ['Método', 'Pedidos', 'Importe'], porMet, ['Total cobrado', d.cobrados.length, euro(cobrado)]);
+  tabla($('#cobPendiente'), ['Situación', 'Pedidos', 'Importe'], [
+    ['Justificante subido, por validar', d.recibidos.length, euro(sum(d.recibidos))],
+    ['Sin pagar', d.pendientes.length, euro(sum(d.pendientes))]
+  ], ['Total pendiente', d.recibidos.length + d.pendientes.length, euro(sum(d.recibidos) + sum(d.pendientes))]);
+  const dias = {};
+  d.cobrados.forEach(p => { const f = aFecha(p.validadoEn); const k = f ? f.toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }) : 'sin fecha';
+    dias[k] = dias[k] || { n: 0, t: 0 }; dias[k].n++; dias[k].t += Number(p.total) || 0; });
+  const fd = Object.keys(dias).sort().map(k => [k === 'sin fecha' ? k : new Date(k + 'T12:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }), dias[k].n, euro(dias[k].t)]);
+  tabla($('#cobDias'), ['Día', 'Pedidos', 'Importe'], fd.length ? fd : [['Todavía no hay cobros', '', '']]);
+  $('#cobNota').textContent = 'No cuenta las ' + d.anuladas.length + ' reservas anuladas' + (d.pruebas.length ? ' ni ' + d.pruebas.length + ' pagadas en el entorno de pruebas del banco' : '') + '. «Transferencia / Bizum manual» son los pagos que validáis a mano en el panel.';
+}
+$('#btnCsvCobros').onclick = () => {
+  const d = datosCobros();
+  const filas = [['Nº reserva', 'Nombre', 'Email', 'Teléfono', 'Jugador/a', 'Total', 'Estado del pago', 'Método', 'Fecha de cobro', 'Validado por', 'Autorización banco', 'Operación banco']];
+  d.reales.forEach(p => filas.push([p.numero || p.id, p.nombre, p.email, p.telefono, p.jugador, String(p.total).replace('.', ','), ESTADO_PAGO[p.pago || 'pendiente'],
+    p.pago === 'validado' ? METODOS[metodoDe(p)].replace(/^\S+ /, '') : '', p.pago === 'validado' ? fechaTxt(p.validadoEn) : '', p.validadoPor || '',
+    (p.redsys && p.redsys.autorizacion) || '', (p.redsys && p.redsys.operacion) || '']));
+  descargar('cobros-crc.csv', filas);
 };
 
 // ---------- Resumen fabricante ----------
