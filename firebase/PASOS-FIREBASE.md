@@ -38,3 +38,16 @@ La web queda en `https://<id-del-proyecto>.web.app`. Pruébala ahí: entra en `/
 - **Listo / Entregado**: cuando llegue el pedido. «Marcar la lista como listo» lo hace con todas las que estés viendo.
 - **Resumen fabricante**: unidades por talla, sin contar las anuladas, con descarga en CSV.
 - Solo tú (y quien añadas en Ajustes → Administradores) puedes crear reservas a partir de ahora. Las familias solo pueden ver lo suyo, subir el justificante y cambiar la talla dentro del plazo.
+
+## Emails automáticos a las familias (opcional, 5 minutos)
+Cuando en el panel se valida un pago o se marca un pedido como **Listo** o **Entregado**, se puede mandar un email a la familia desde la cuenta de Google del club. Es un script aparte: no toca el de las reservas.
+1. Con la cuenta del club, abre https://script.new. Llama al proyecto «Tienda CRC – Avisos», borra lo que haya y pega el contenido de **avisos-email.gs**. Guarda.
+2. Arriba elige la función **probar** y pulsa **Ejecutar**. Acepta los permisos: *Configuración avanzada → Ir a … → Permitir*.
+3. **Implementar → Nueva implementación → Aplicación web**, con *Ejecutar como: Yo* y *Acceso: Cualquier usuario*. Pulsa *Implementar* y copia la URL que termina en `/exec`.
+4. En el panel → **Ajustes** → pega la URL en «Servicio de avisos por email» → Guardar.
+5. En la pestaña Pedidos aparece la casilla «Avisar por email a la familia». Si la desmarcas, se cambia el estado sin mandar email. En cada pedido verás «✉ avisado: …».
+
+Solo un administrador con sesión abierta puede hacer que se envíe un email, y siempre va al email del pedido. Gmail permite unos 100 emails al día con una cuenta normal y 1.500 con Google Workspace.
+
+## Dar de alta a los administrativos
+Panel → **Ajustes → Administradores** → escribe su email → *Añadir*. Entran en `/admin` con ese email y reciben el enlace de acceso. Tienen los mismos permisos que tú: validar pagos, marcar listo o entregado, crear, editar y anular reservas e importar.

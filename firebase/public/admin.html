@@ -48,6 +48,7 @@
           <button type="button" class="btn btn-ghost btn-sm" id="btnEmails">Copiar emails de la lista</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btnListos">Marcar la lista como «listo»</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btnCsv">Descargar la lista (CSV)</button>
+          <label class="mini oculto" id="lblAvisar" style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" id="chkAvisar"> Avisar por email a la familia al validar, marcar listo o entregado</label>
           <span class="mini" id="nFiltro"></span>
           <span class="ok" id="msgLista" role="status"></span>
         </div>
@@ -98,6 +99,7 @@
         </div>
         <div class="field"><label for="aAviso">Aviso general arriba de «Mi pedido» (opcional)</label><input type="text" id="aAviso" maxlength="300"></div>
         <div class="field"><label for="aListo">Texto cuando un pedido está «listo»</label><input type="text" id="aListo" maxlength="300" placeholder="Puedes recogerlo el 18 y 19 de diciembre en las oficinas del club."></div>
+        <div class="field"><label for="aUrlAvisos">Servicio de avisos por email (URL de Apps Script que termina en /exec)</label><input type="text" id="aUrlAvisos" placeholder="https://script.google.com/macros/s/…/exec"><p class="mini">Vacío = no se envían emails al cambiar el estado de un pedido.</p></div>
         <button type="submit" class="btn btn-gold">Guardar ajustes</button>
         <p class="ok" id="msgAjustes" role="status"></p>
       </form>
@@ -133,11 +135,11 @@
 </dialog>
 
 <script type="module">
-import { db, storage, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, chipPago, totalDe, unidadesDe, numeroPedido, PRODUCTO, TALLAS, CATEGORIAS, ESTADO_PAGO } from './js/app.js';
+import { auth, db, storage, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, chipPago, totalDe, unidadesDe, numeroPedido, PRODUCTO, TALLAS, CATEGORIAS, ESTADO_PAGO } from './js/app.js';
 import { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { ref, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
 
-let usuario, pedidos = [], editando = null, arrancado = false, cargado = false;
+let usuario, pedidos = [], editando = null, arrancado = false, cargado = false, urlAvisos = '';
 
 iniciarAcceso({
   caja: $('#acceso'),
@@ -173,6 +175,12 @@ function arrancar() {
     if (!$('[data-panel=resumen]').classList.contains('oculto')) pintarResumen();
   }, e => { console.error(e); $('#filas').textContent = ''; $('#filas').append(el('tr', {}, el('td', { colSpan: 10, className: 'err', textContent: 'No se han podido cargar los pedidos: ' + e.message }))); });
   ['#fBuscar', '#fPago', '#fEstado', '#fEntrega'].forEach(s => $(s).oninput = pintarPedidos);
+  onSnapshot(doc(db, 'config', 'tienda'), s => {
+    urlAvisos = (s.exists() && s.data().urlAvisos) || '';
+    $('#lblAvisar').classList.toggle('oculto', !urlAvisos);
+  }, e => console.warn(e));
+  $('#chkAvisar').checked = localStorage.getItem('crcAvisar') !== '0';
+  $('#chkAvisar').onchange = () => localStorage.setItem('crcAvisar', $('#chkAvisar').checked ? '1' : '0');
 }
 
 // ---------- Lista de pedidos ----------
@@ -213,10 +221,10 @@ function pintarPedidos() {
     const acc = el('td', { className: 'acc' });
     const b = (txt, cls, fn, title) => { const x = el('button', { type: 'button', className: 'btn btn-sm ' + cls, textContent: txt, title: title || '' }); x.onclick = () => fn(x); acc.append(x); };
     if (!anulada) {
-      if (p.pago !== 'validado') b('✓ Validar pago', 'btn-ok', () => cambiar(p, { pago: 'validado', validadoPor: usuario.email, validadoEn: serverTimestamp() }));
+      if (p.pago !== 'validado') b('✓ Validar pago', 'btn-ok', () => cambiar(p, { pago: 'validado', validadoPor: usuario.email, validadoEn: serverTimestamp() }, 'validado'));
       else b('Quitar validación', 'btn-ghost', () => cambiar(p, { pago: p.justificante ? 'recibido' : 'pendiente', validadoPor: null, validadoEn: null }));
-      b(p.listo ? 'Quitar «listo»' : 'Listo', 'btn-ghost', () => cambiar(p, { listo: !p.listo }), 'El pedido está preparado para recoger');
-      b(p.entregado ? 'No entregado' : 'Entregado', 'btn-ghost', () => cambiar(p, { entregado: !p.entregado, listo: p.entregado ? p.listo : true }));
+      b(p.listo ? 'Quitar «listo»' : 'Listo', 'btn-ghost', () => cambiar(p, { listo: !p.listo }, p.listo ? null : 'listo'), 'El pedido está preparado para recoger');
+      b(p.entregado ? 'No entregado' : 'Entregado', 'btn-ghost', () => cambiar(p, { entregado: !p.entregado, listo: p.entregado ? p.listo : true, entregadoPor: p.entregado ? null : usuario.email, entregadoEn: p.entregado ? null : serverTimestamp() }, p.entregado ? null : 'entregado'));
     }
     b('Editar', 'btn-ghost', () => abrirEditor(p));
     b(anulada ? 'Reactivar' : 'Anular', 'btn-err', x => {
@@ -228,7 +236,9 @@ function pintarPedidos() {
       const v = el('button', { type: 'button', className: 'link', textContent: '📎 Ver' }); v.onclick = () => abrir(p.justificante.ruta);
       just.append(v, el('div', { className: 'mini', textContent: fechaTxt(p.justificante.subido) }));
     } else just.append(el('span', { className: 'mini', textContent: '—' }));
-    const entrega = el('td', {}, p.entregado ? el('span', { className: 'chip entregado', textContent: 'Entregado' }) : p.listo ? el('span', { className: 'chip listo', textContent: 'Listo' }) : el('span', { className: 'mini', textContent: 'Pendiente' }));
+    const avisados = Object.keys(p.avisos || {}).map(k => ({ validado: 'pago', listo: 'listo', entregado: 'entregado' }[k] || k));
+    const entrega = el('td', {}, [p.entregado ? el('span', { className: 'chip entregado', textContent: 'Entregado' }) : p.listo ? el('span', { className: 'chip listo', textContent: 'Listo' }) : el('span', { className: 'mini', textContent: 'Pendiente' }),
+      avisados.length ? el('div', { className: 'mini', textContent: '✉ avisado: ' + avisados.join(', ') }) : null]);
     tb.append(el('tr', { className: anulada ? 'anulada' : '' }, [
       el('td', {}, [el('b', { textContent: p.numero || p.id }), el('div', { className: 'mini', textContent: p.origen === 'admin' ? 'creada en el panel' : p.origen === 'importado' ? 'de la hoja' : '' })]),
       el('td', { className: 'mini', textContent: fechaTxt(p.fecha) }),
@@ -243,9 +253,25 @@ function pintarPedidos() {
   });
 }
 
-async function cambiar(p, datos) {
+async function cambiar(p, datos, tipoAviso) {
   try { await updateDoc(doc(db, 'pedidos', p.id), { ...datos, actualizado: serverTimestamp() }); }
-  catch (e) { console.error(e); aviso('No se ha podido guardar: ' + e.message, true); }
+  catch (e) { console.error(e); aviso('No se ha podido guardar: ' + e.message, true); return; }
+  if (tipoAviso && quiereAvisar()) {
+    const r = await avisar(p.id, tipoAviso);
+    aviso(r.ok ? '✉ Email enviado a ' + r.enviadoA + '.' : 'Guardado, pero el email no se ha enviado: ' + r.error, !r.ok);
+  }
+}
+const quiereAvisar = () => !!urlAvisos && $('#chkAvisar').checked;
+/** Pide al servicio de avisos (Apps Script) que mande el email y lo apunta en el pedido. */
+async function avisar(id, tipo) {
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const r = await fetch(urlAvisos, { method: 'POST', body: JSON.stringify({ tipo, pedido: id, token, web: location.origin }) });
+    const res = await r.json();
+    if (!res.ok) return { ok: false, error: res.error || 'error desconocido' };
+    await updateDoc(doc(db, 'pedidos', id), { ['avisos.' + tipo]: serverTimestamp() });
+    return res;
+  } catch (e) { console.error(e); return { ok: false, error: 'no se ha podido contactar con el servicio de avisos.' }; }
 }
 function aviso(txt, error) { const m = $('#msgLista'); m.className = error ? 'err' : 'ok'; m.textContent = txt; clearTimeout(aviso.t); aviso.t = setTimeout(() => m.textContent = '', 6000); }
 
@@ -271,7 +297,14 @@ $('#btnListos').onclick = async x => {
     lista.slice(i, i + 400).forEach(p => batch.update(doc(db, 'pedidos', p.id), { listo: true, actualizado: serverTimestamp() }));
     await batch.commit();
   }
-  aviso(lista.length + ' reservas marcadas como listas. Las familias lo verán en «Mi pedido».');
+  if (!quiereAvisar()) return aviso(lista.length + ' reservas marcadas como listas. Las familias lo verán en «Mi pedido».');
+  let ok = 0; const fallos = [];
+  for (const [i, p] of lista.entries()) {
+    aviso('Enviando emails… ' + (i + 1) + ' de ' + lista.length);
+    const r = await avisar(p.id, 'listo');
+    if (r.ok) ok++; else fallos.push(p.id + ' (' + r.error + ')');
+  }
+  aviso(lista.length + ' reservas marcadas como listas. Emails enviados: ' + ok + (fallos.length ? '. Sin enviar: ' + fallos.join(', ') : '.'), fallos.length > 0);
 };
 
 // ---------- CSV ----------
@@ -510,7 +543,7 @@ async function cargarAjustes() {
   try {
     const s = await getDoc(doc(db, 'config', 'tienda')); const c = s.exists() ? s.data() : {};
     $('#aInstr').value = c.instruccionesPago || ''; $('#aLimitePago').value = c.limitePago || '';
-    $('#aLimiteCambios').value = aLocal(aFecha(c.limiteCambios)); $('#aAviso').value = c.avisoGeneral || ''; $('#aListo').value = c.avisoListo || '';
+    $('#aLimiteCambios').value = aLocal(aFecha(c.limiteCambios)); $('#aAviso').value = c.avisoGeneral || ''; $('#aListo').value = c.avisoListo || ''; $('#aUrlAvisos').value = c.urlAvisos || '';
   } catch (e) { console.error(e); }
   form.inert = false; form.style.opacity = '';
   pintarAdmins();
@@ -519,11 +552,14 @@ $('#formAjustes').onsubmit = async e => {
   e.preventDefault();
   const m = $('#msgAjustes'); m.className = 'ok'; m.textContent = 'Guardando…';
   const lc = $('#aLimiteCambios').value;
+  const ua = $('#aUrlAvisos').value.trim();
+  if (ua && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(ua)) { m.className = 'err'; m.textContent = 'La URL de avisos debe ser la de Apps Script y terminar en /exec.'; return; }
   try {
     await setDoc(doc(db, 'config', 'tienda'), {
       instruccionesPago: $('#aInstr').value.trim(), limitePago: $('#aLimitePago').value.trim(),
       limiteCambios: lc ? Timestamp.fromDate(new Date(lc)) : null,
-      avisoGeneral: $('#aAviso').value.trim(), avisoListo: $('#aListo').value.trim(), actualizado: serverTimestamp()
+      avisoGeneral: $('#aAviso').value.trim(), avisoListo: $('#aListo').value.trim(), actualizado: serverTimestamp(),
+      urlAvisos: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test($('#aUrlAvisos').value.trim()) ? $('#aUrlAvisos').value.trim() : ''
     }, { merge: true });
     m.textContent = '✓ Ajustes guardados.';
   } catch (e2) { console.error(e2); m.className = 'err'; m.textContent = 'No se han podido guardar: ' + e2.message; }
