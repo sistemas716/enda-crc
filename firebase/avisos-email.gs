@@ -20,7 +20,9 @@ const CONFIG = {
   CLUB_NOMBRE: 'CRC Pozuelo Rugby',
   // Email al que responden las familias. Vacío = la cuenta que instala el script.
   RESPONDER_A: '',
-  ENTREGA: '18 y 19 de diciembre en las oficinas del club'
+  ENTREGA: '18 y 19 de diciembre en las oficinas del club',
+  // Clave para los avisos de pago con tarjeta que envía Firebase. Cópiala del panel → Ajustes.
+  CLAVE_FUNCIONES: ''
 };
 
 function doGet() {
@@ -46,6 +48,7 @@ function probar() {
 }
 
 function enviarAviso(d) {
+  if (d.clave !== undefined) return avisoDesdeFunciones(d);
   const tipo = String(d.tipo || '');
   const id = String(d.pedido || '');
   const token = String(d.token || '');
@@ -74,10 +77,23 @@ function enviarAviso(d) {
   const p = desdeFirestore(JSON.parse(ped.body).fields || {});
   const cfgR = leer('config/tienda');
   const cfg = cfgR.code === 200 ? desdeFirestore(JSON.parse(cfgR.body).fields || {}) : {};
+  return mandar(tipo, id, p, cfg, d.web);
+}
+
+/** Aviso de pago con tarjeta, enviado por las Cloud Functions de Firebase con la clave compartida. */
+function avisoDesdeFunciones(d) {
+  if (!CONFIG.CLAVE_FUNCIONES || String(d.clave) !== CONFIG.CLAVE_FUNCIONES) throw new Error('Clave no válida.');
+  if (d.tipo !== 'validado') throw new Error('Tipo de aviso no válido.');
+  const p = d.datos || {};
+  if (!/^CRC-\d{1,6}$/.test(String(p.numero || ''))) throw new Error('Número de pedido no válido.');
+  return mandar('validado', p.numero, p, {}, d.web, ' con tarjeta');
+}
+
+function mandar(tipo, id, p, cfg, webPedida, como) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email || '')) throw new Error('El pedido no tiene un email válido.');
   if (p.estado === 'anulada') throw new Error('El pedido está anulado.');
 
-  const web = /^https:\/\/[\w.-]+$/.test(String(d.web || '')) ? d.web : 'https://tienda-crc.web.app';
+  const web = /^https:\/\/[\w.-]+$/.test(String(webPedida || '')) ? webPedida : 'https://tienda-crc.web.app';
   const enlace = web + '/mi-pedido';
   const eur = n => (Number(n) || 0).toFixed(2).replace('.', ',') + ' €';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -90,7 +106,7 @@ function enviarAviso(d) {
     validado: {
       asunto: 'Pago recibido · pedido ' + id,
       titulo: '✓ Hemos validado tu pago',
-      cuerpo: 'Hemos recibido y validado el pago de ' + eur(total) + ' del pedido ' + id + para + '. Gracias, no tienes que hacer nada más.',
+      cuerpo: 'Hemos recibido y validado el pago' + (como || '') + ' de ' + eur(total) + ' del pedido ' + id + para + '. Gracias, no tienes que hacer nada más.',
       extra: 'Te avisaremos cuando el pedido esté listo para recoger.'
     },
     listo: {

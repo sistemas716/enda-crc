@@ -24,9 +24,16 @@ service cloud.firestore {
 
     // config/tienda: instrucciones de pago, fecha límite de cambios, avisos.
     // config/contador: último número de pedido.
+    // config/privado: clave compartida con el servicio de avisos (solo admins).
     match /config/{id} {
       allow read: if conectado() && (id == 'tienda' || esAdmin());
       allow write: if esAdmin();
+    }
+
+    // Operaciones del TPV virtual: solo las escriben las Cloud Functions.
+    match /pagosRedsys/{op} {
+      allow read: if esAdmin();
+      allow write: if false;
     }
 
     match /pedidos/{id} {

@@ -99,7 +99,9 @@
         </div>
         <div class="field"><label for="aAviso">Aviso general arriba de «Mi pedido» (opcional)</label><input type="text" id="aAviso" maxlength="300"></div>
         <div class="field"><label for="aListo">Texto cuando un pedido está «listo»</label><input type="text" id="aListo" maxlength="300" placeholder="Puedes recogerlo el 18 y 19 de diciembre en las oficinas del club."></div>
+        <div class="field"><label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text);font-size:15px"><input type="checkbox" id="aTarjeta" style="width:18px;height:18px"> Permitir pagar con tarjeta (TPV virtual de CaixaBank)</label><p class="mini">Las familias verán el botón «Pagar ahora con tarjeta» en Mi pedido. El pago queda validado solo cuando el banco lo confirma.</p></div>
         <div class="field"><label for="aUrlAvisos">Servicio de avisos por email (URL de Apps Script que termina en /exec)</label><input type="text" id="aUrlAvisos" placeholder="https://script.google.com/macros/s/…/exec"><p class="mini">Vacío = no se envían emails al cambiar el estado de un pedido.</p></div>
+        <div class="field"><label>Clave para los avisos de pago con tarjeta</label><div class="lin-form"><div><input type="text" id="aClave" readonly placeholder="Sin clave: no se avisa por email de los pagos con tarjeta"></div><button type="button" class="btn btn-ghost btn-sm" id="btnClave">Generar nueva</button></div><p class="mini">Cópiala en el script de avisos (CLAVE_FUNCIONES). Sirve para que Firebase pueda pedir el email de «pago recibido» cuando alguien paga con tarjeta.</p></div>
         <button type="submit" class="btn btn-gold">Guardar ajustes</button>
         <p class="ok" id="msgAjustes" role="status"></p>
       </form>
@@ -247,7 +249,7 @@ function pintarPedidos() {
         p.observaciones ? el('div', { className: 'mini', textContent: '💬 ' + p.observaciones }) : null, p.notas ? el('div', { className: 'mini', textContent: '📝 ' + p.notas }) : null]),
       el('td', {}, [(p.lineas || []).map(l => 'T. ' + l.talla + ' × ' + l.cantidad).join(', '), p.cambiadoPorFamilia ? el('div', { className: 'mini', textContent: 'talla cambiada por la familia' }) : null]),
       el('td', { className: 'num', textContent: euro(p.total) }),
-      el('td', {}, anulada ? el('span', { className: 'chip anulada', textContent: 'Anulada' }) : chipPago(p.pago)),
+      el('td', {}, anulada ? el('span', { className: 'chip anulada', textContent: 'Anulada' }) : [chipPago(p.pago), p.pagadoCon === 'tarjeta' ? el('div', { className: 'mini', textContent: '💳 tarjeta' + (p.redsys && p.redsys.autorizacion ? ' · aut. ' + p.redsys.autorizacion : '') + (p.redsys && p.redsys.entorno === 'test' ? ' (PRUEBA)' : '') }) : null]),
       just, entrega, acc
     ]));
   });
@@ -543,7 +545,8 @@ async function cargarAjustes() {
   try {
     const s = await getDoc(doc(db, 'config', 'tienda')); const c = s.exists() ? s.data() : {};
     $('#aInstr').value = c.instruccionesPago || ''; $('#aLimitePago').value = c.limitePago || '';
-    $('#aLimiteCambios').value = aLocal(aFecha(c.limiteCambios)); $('#aAviso').value = c.avisoGeneral || ''; $('#aListo').value = c.avisoListo || ''; $('#aUrlAvisos').value = c.urlAvisos || '';
+    $('#aLimiteCambios').value = aLocal(aFecha(c.limiteCambios)); $('#aAviso').value = c.avisoGeneral || ''; $('#aListo').value = c.avisoListo || ''; $('#aUrlAvisos').value = c.urlAvisos || ''; $('#aTarjeta').checked = !!c.pagoTarjeta;
+    try { const pv = await getDoc(doc(db, 'config', 'privado')); $('#aClave').value = (pv.exists() && pv.data().claveAvisos) || ''; } catch (e) { console.warn(e); }
   } catch (e) { console.error(e); }
   form.inert = false; form.style.opacity = '';
   pintarAdmins();
@@ -558,11 +561,17 @@ $('#formAjustes').onsubmit = async e => {
     await setDoc(doc(db, 'config', 'tienda'), {
       instruccionesPago: $('#aInstr').value.trim(), limitePago: $('#aLimitePago').value.trim(),
       limiteCambios: lc ? Timestamp.fromDate(new Date(lc)) : null,
-      avisoGeneral: $('#aAviso').value.trim(), avisoListo: $('#aListo').value.trim(), actualizado: serverTimestamp(),
+      avisoGeneral: $('#aAviso').value.trim(), avisoListo: $('#aListo').value.trim(), actualizado: serverTimestamp(), pagoTarjeta: $('#aTarjeta').checked,
       urlAvisos: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test($('#aUrlAvisos').value.trim()) ? $('#aUrlAvisos').value.trim() : ''
     }, { merge: true });
     m.textContent = '✓ Ajustes guardados.';
   } catch (e2) { console.error(e2); m.className = 'err'; m.textContent = 'No se han podido guardar: ' + e2.message; }
+};
+$('#btnClave').onclick = async () => {
+  const b = new Uint8Array(24); crypto.getRandomValues(b);
+  const clave = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+  try { await setDoc(doc(db, 'config', 'privado'), { claveAvisos: clave }, { merge: true }); $('#aClave').value = clave; $('#aClave').select(); }
+  catch (e) { $('#msgAjustes').className = 'err'; $('#msgAjustes').textContent = 'No se ha podido guardar la clave: ' + e.message; }
 };
 async function pintarAdmins() {
   const ul = $('#listaAdmins'); ul.textContent = '';

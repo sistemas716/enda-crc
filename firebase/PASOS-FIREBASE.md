@@ -51,3 +51,22 @@ Solo un administrador con sesión abierta puede hacer que se envíe un email, y 
 
 ## Dar de alta a los administrativos
 Panel → **Ajustes → Administradores** → escribe su email → *Añadir*. Entran en `/admin` con ese email y reciben el enlace de acceso. Tienen los mismos permisos que tú: validar pagos, marcar listo o entregado, crear, editar y anular reservas e importar.
+
+## Pago con tarjeta (TPV virtual de CaixaBank / Comercia)
+Integración por **redirección**: en Mi pedido la familia pulsa «Pagar ahora con tarjeta», paga en la página del banco y vuelve. El pedido queda **validado solo** cuando Redsys avisa a Firebase y la firma, el importe y el número de comercio cuadran. La transferencia y el justificante siguen disponibles.
+
+Cómo está montado:
+- Dos Cloud Functions (`firebase/functions`): `iniciarPagoRedsys` firma la operación con el importe calculado en el servidor, y `notificacionRedsys` recibe el aviso del banco.
+- URL de notificación: `https://europe-west1-tienda-crc.cloudfunctions.net/notificacionRedsys`.
+- Número de comercio en `functions/.env.tienda-crc` (`REDSYS_FUC=...`), que no se sube al repositorio. Terminal y entorno (`test` o `real`) en `functions/.env`.
+- La clave secreta va en Secret Manager, nunca en el repositorio: `firebase functions:secrets:set REDSYS_CLAVE`.
+- En el panel → **Ajustes** → «Permitir pagar con tarjeta». Mientras esté en pruebas, los pagos salen como «(PRUEBA)» en el panel.
+- Para que la familia reciba también el email de «pago recibido», genera la clave en Ajustes y cópiala en `CLAVE_FUNCIONES` del script de avisos.
+- Para comprobar la firma contra Redsys: `scripts/probar-firma-en-redsys.mjs`.
+
+### Paso a entorno real
+1. Haz una compra de prueba con la tarjeta de prueba aceptada que te mandó Comercia y otra con la tarjeta denegada.
+2. Responde al email de Comercia (tu número de caso) con algo así:
+   > Hola. Hemos terminado las pruebas en el entorno de test con nuestro número de comercio, terminal 1. Tipo de integración: Hosted / Redirección. Plataforma: desarrollo propio. Web: https://tienda.crcpozuelorugby.com. Solicitamos el paso a entorno real. Gracias.
+3. Cuando te manden la **clave real**: `firebase functions:secrets:set REDSYS_CLAVE` (pegas la clave real). En `functions/.env` cambia `REDSYS_ENTORNO=real` y, si te dan otro número de comercio o terminal, cámbialos en `.env.tienda-crc` y `.env`. Después: `firebase deploy --only functions`.
+4. Haz un pago real pequeño y comprueba que el pedido sale validado.

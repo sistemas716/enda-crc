@@ -2,3 +2,5 @@ firebase-debug.log
 *-debug.log
 .firebase/
 node_modules/
+.secret.local
+**/.secret.local

@@ -24,11 +24,13 @@
 <footer>CRC Pozuelo Rugby · <a href="/">Volver a la tienda</a> · <a href="/admin">Panel del club</a></footer>
 
 <script type="module">
-import { db, storage, iniciarAcceso, pintarSesion, leerConfig, $, el, euro, fechaTxt, aFecha, chipPago, rellenar, totalDe, TALLAS, ENTREGA } from './js/app.js';
-import { collection, query, where, getDocs, getDoc, doc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { db, storage, llamar, iniciarAcceso, pintarSesion, leerConfig, $, el, euro, fechaTxt, aFecha, chipPago, rellenar, totalDe, TALLAS, ENTREGA } from './js/app.js';
+import { collection, query, where, getDocs, getDoc, doc, updateDoc, serverTimestamp, onSnapshot } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
 
 const MAX_MB = 10;
+const vuelta = new URLSearchParams(location.search);
+const pagoVuelta = vuelta.get('pago'), pedidoVuelta = vuelta.get('pedido');
 let usuario, config = {};
 
 iniciarAcceso({
@@ -75,6 +77,40 @@ async function cargar() {
     return;
   }
   pedidos.forEach(p => box.append(tarjeta(p)));
+  if (pagoVuelta && pedidoVuelta) seguirPago(pedidos.find(p => p.id === pedidoVuelta));
+}
+
+/** Al volver de la pasarela: avisa y espera a que llegue la confirmación del banco. */
+function seguirPago(p) {
+  if (!p) return;
+  history.replaceState(null, '', location.pathname);
+  const card = $('#p-' + CSS.escape(p.id)); if (!card) return;
+  if (pagoVuelta === 'ko') {
+    card.prepend(el('div', { className: 'aviso' }, [el('b', { textContent: 'El pago no se ha completado. ' }), 'No se ha cobrado nada. Puedes intentarlo otra vez o pagar por transferencia.']));
+    card.scrollIntoView({ behavior: 'smooth' }); return;
+  }
+  if (p.pago === 'validado') return;
+  const espera = el('div', { className: 'aviso verde' }, [el('b', { textContent: 'Pago realizado. ' }), 'Estamos esperando la confirmación del banco; tarda unos segundos…']);
+  card.prepend(espera); card.scrollIntoView({ behavior: 'smooth' });
+  const fin = onSnapshot(doc(db, 'pedidos', p.id), s => {
+    const d = s.data(); if (!d || d.pago !== 'validado') return;
+    fin(); const nueva = tarjeta({ id: s.id, ...d }); $('#p-' + CSS.escape(p.id)).replaceWith(nueva);
+    nueva.prepend(el('div', { className: 'aviso verde' }, [el('b', { textContent: '✓ Pago confirmado. ' }), '¡Gracias! Ya no tienes que hacer nada más.']));
+  }, e => console.warn(e));
+  setTimeout(() => { if (espera.isConnected) espera.textContent = 'El banco todavía no ha confirmado el pago. Si te lo cobraron, en unos minutos aparecerá aquí como validado. No hace falta que pagues otra vez.'; }, 60000);
+}
+
+async function pagarConTarjeta(p, btn, msg) {
+  btn.disabled = true; msg.className = 'ok'; msg.textContent = 'Conectando con el banco…';
+  try {
+    const { data } = await llamar('iniciarPagoRedsys')({ pedido: p.id, origen: location.origin });
+    const f = el('form', { method: 'POST', action: data.url, style: 'display:none' });
+    ['Ds_SignatureVersion', 'Ds_MerchantParameters', 'Ds_Signature'].forEach(k => f.append(el('input', { type: 'hidden', name: k, value: data[k] })));
+    document.body.append(f); f.submit();
+  } catch (e) {
+    console.error(e); btn.disabled = false; msg.className = 'err';
+    msg.textContent = (e && e.message && !/internal/i.test(e.message)) ? e.message : 'No se ha podido iniciar el pago. Inténtalo de nuevo en unos minutos.';
+  }
 }
 
 function tarjeta(p) {
@@ -141,14 +177,22 @@ function tarjeta(p) {
   // Pago
   card.append(el('h3', { textContent: 'Cómo pagar' }));
   if (p.pago === 'validado') {
-    card.append(el('div', { className: 'aviso verde' }, [el('b', { textContent: '✓ Pago validado. ' }), 'Gracias, no tienes que hacer nada más.']));
+    card.append(el('div', { className: 'aviso verde' }, [el('b', { textContent: '✓ Pago validado' + (p.pagadoCon === 'tarjeta' ? ' (pagado con tarjeta). ' : '. ') }), 'Gracias, no tienes que hacer nada más.']));
   } else {
-    card.append(el('div', { className: 'pago-instr', textContent: config.instruccionesPago ? rellenar(config.instruccionesPago, p) : 'El club publicará aquí muy pronto las instrucciones de pago.' }));
+    if (config.pagoTarjeta) {
+      const btn = el('button', { type: 'button', className: 'btn btn-navy btn-full', textContent: '💳 Pagar ahora con tarjeta · ' + euro(p.total ?? totalDe(p.lineas)) });
+      const msg = el('p', { className: 'ok', role: 'status' });
+      btn.onclick = () => pagarConTarjeta(p, btn, msg);
+      card.append(btn, msg, el('p', { className: 'muted small', textContent: 'Pago seguro en la pasarela de CaixaBank. Al terminar volverás aquí y el pago quedará validado solo, sin subir justificante.' }));
+      if (config.instruccionesPago) card.append(el('p', { className: 'small', style: 'margin:14px 0 6px;font-weight:600', textContent: 'O, si lo prefieres, por transferencia o Bizum:' }));
+    }
+    if (config.instruccionesPago || !config.pagoTarjeta) card.append(el('div', { className: 'pago-instr', textContent: config.instruccionesPago ? rellenar(config.instruccionesPago, p) : 'El club publicará aquí muy pronto las instrucciones de pago.' }));
     if (config.limitePago) card.append(el('p', { className: 'small' }, ['Fecha límite de pago: ', el('b', { textContent: config.limitePago })]));
   }
 
-  // Justificante
-  card.append(el('h3', { textContent: 'Justificante de pago' }));
+  // Justificante (no hace falta si se pagó con tarjeta)
+  if (p.pagadoCon === 'tarjeta') { card.append(el('p', { className: 'muted small', textContent: 'Entrega: ' + ENTREGA + '.' })); return card; }
+  card.append(el('h3', { textContent: config.pagoTarjeta ? 'Justificante (solo si pagas por transferencia o Bizum)' : 'Justificante de pago' }));
   const estadoJ = el('div', { className: 'estadoJ' });
   const pintarJ = () => {
     estadoJ.textContent = '';
