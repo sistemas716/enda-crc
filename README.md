@@ -17,4 +17,4 @@ La carpeta `firebase/` contiene la nueva web para Firebase Hosting:
 - `firestore.rules` y `storage.rules`: quién puede ver y cambiar qué.
 - `PASOS-FIREBASE.md`: los pasos de puesta en marcha.
 
-Para probarla en local sin tocar nada real: `cd firebase && firebase emulators:start --project demo-crc` y abre http://127.0.0.1:5000 (sin `firebase-config.js` rellenado usa los emuladores).
+Para probarla en local sin tocar nada real: `cd firebase && firebase emulators:start --project demo-crc` y abre http://127.0.0.1:5000 (en localhost siempre usa los emuladores).

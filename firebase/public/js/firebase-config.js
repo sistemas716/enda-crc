@@ -1,11 +1,10 @@
-// Configuración del proyecto de Firebase (Consola de Firebase → Configuración del proyecto →
-// Tus apps → App web → "Configuración del SDK"). Estos valores son públicos: no son contraseñas.
-// Mientras esté sin rellenar, la web abierta en localhost usa los emuladores de Firebase.
+// Configuración del proyecto de Firebase "tienda-crc". Estos valores son públicos: no son contraseñas.
+// La seguridad la ponen firestore.rules y storage.rules.
 window.FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyBQwtgwrL3GAzTT4hyDOk7yoczbMG1mQsQ",
+  authDomain: "tienda-crc.firebaseapp.com",
+  projectId: "tienda-crc",
+  storageBucket: "tienda-crc.firebasestorage.app",
+  messagingSenderId: "334149088345",
+  appId: "1:334149088345:web:2d07c4b816a9d01ca3ad48"
 };

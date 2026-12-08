@@ -8,10 +8,9 @@ import { getFirestore, connectFirestoreEmulator, doc, getDoc } from 'https://www
 import { getStorage, connectStorageEmulator } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
 
 const conf = window.FIREBASE_CONFIG || {};
-const configurado = !!(conf.apiKey && conf.projectId && !/PON-AQUI/.test(conf.projectId));
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-// En tu ordenador, sin configuración, la web usa los emuladores de Firebase (pruebas).
-export const EMULADOR = local && !configurado;
+// Abierta en tu ordenador (localhost), la web usa siempre los emuladores de Firebase (pruebas).
+export const EMULADOR = local;
 
 const app = initializeApp(EMULADOR
   ? { apiKey: 'demo', authDomain: location.host, projectId: 'demo-crc', storageBucket: 'demo-crc.appspot.com', appId: 'demo' }
