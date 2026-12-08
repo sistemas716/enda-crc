@@ -21,11 +21,11 @@
   <div class="panel estrecho" id="acceso"></div>
   <div id="contenido"></div>
 </main>
-<footer>CRC Pozuelo Rugby · <a href="/">Volver a la tienda</a></footer>
+<footer>CRC Pozuelo Rugby · <a href="/">Volver a la tienda</a> · <a href="/admin">Panel del club</a></footer>
 
 <script type="module">
 import { db, storage, iniciarAcceso, pintarSesion, leerConfig, $, el, euro, fechaTxt, aFecha, chipPago, rellenar, totalDe, TALLAS, ENTREGA } from './js/app.js';
-import { collection, query, where, getDocs, doc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { collection, query, where, getDocs, getDoc, doc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
 
 const MAX_MB = 10;
@@ -61,6 +61,10 @@ async function cargar() {
     return;
   }
   box.textContent = '';
+  try {
+    if ((await getDoc(doc(db, 'admins', usuario.email.toLowerCase()))).exists())
+      box.append(el('div', { className: 'aviso azul' }, [el('b', { textContent: 'Eres administrador. ' }), 'Los pedidos de todas las familias están en el ', el('a', { href: '/admin', textContent: 'Panel del club', style: 'color:#f2c200;font-weight:700' }), '.']));
+  } catch (e) { /* no es admin */ }
   if (config.avisoGeneral) box.append(el('div', { className: 'aviso azul', textContent: config.avisoGeneral }));
   if (!pedidos.length) {
     box.append(el('div', { className: 'panel estrecho' }, [
