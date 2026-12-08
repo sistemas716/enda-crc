@@ -36,9 +36,11 @@ export const iniciarPagoRedsys = onCall({ secrets: [REDSYS_CLAVE] }, async req =
   const id = String(req.data && req.data.pedido || '');
   if (!/^CRC-\d{1,6}$/.test(id)) throw new HttpsError('invalid-argument', 'Pedido no válido.');
   const origen = ORIGENES.includes(req.data && req.data.origen) ? req.data.origen : ORIGENES[0];
+  const metodo = req.data && req.data.metodo === 'bizum' ? 'bizum' : 'tarjeta';
 
   const cfg = (await db.doc('config/tienda').get()).data() || {};
-  if (!cfg.pagoTarjeta) throw new HttpsError('failed-precondition', 'El pago con tarjeta no está activado.');
+  if (metodo === 'tarjeta' && !cfg.pagoTarjeta) throw new HttpsError('failed-precondition', 'El pago con tarjeta no está activado.');
+  if (metodo === 'bizum' && !cfg.pagoBizum) throw new HttpsError('failed-precondition', 'El pago con Bizum no está activado.');
 
   const ref = db.doc('pedidos/' + id);
   const snap = await ref.get();
@@ -56,7 +58,7 @@ export const iniciarPagoRedsys = onCall({ secrets: [REDSYS_CLAVE] }, async req =
   const operacion = numeroOperacion(id);
   await db.doc('pagosRedsys/' + operacion).set({
     pedido: id, importe: centimos, email: p.email, estado: 'iniciado', entorno: REDSYS_ENTORNO.value(),
-    iniciadoPor: email, origen, creado: FieldValue.serverTimestamp()
+    iniciadoPor: email, origen, metodo, creado: FieldValue.serverTimestamp()
   });
 
   const vuelta = estado => `${origen}/mi-pedido?pago=${estado}&pedido=${encodeURIComponent(id)}`;
@@ -76,10 +78,12 @@ export const iniciarPagoRedsys = onCall({ secrets: [REDSYS_CLAVE] }, async req =
       DS_MERCHANT_PRODUCTDESCRIPTION: ('Pedido ' + id + ' Tienda CRC').slice(0, 125),
       DS_MERCHANT_TITULAR: String(p.nombre || '').slice(0, 60),
       DS_MERCHANT_MERCHANTNAME: 'CRC Pozuelo Rugby',
-      DS_MERCHANT_CONSUMERLANGUAGE: '001'
+      DS_MERCHANT_CONSUMERLANGUAGE: '001',
+      // Bizum: el TPV Cyberpac necesita un botón aparte que mande directamente a Bizum.
+      ...(metodo === 'bizum' ? { DS_MERCHANT_PAYMETHODS: 'z' } : {})
     }
   });
-  logger.info('Pago iniciado', { pedido: id, operacion, centimos });
+  logger.info('Pago iniciado', { pedido: id, operacion, centimos, metodo });
   return peticion;
 });
 
@@ -114,11 +118,11 @@ export const notificacionRedsys = onRequest({ secrets: [REDSYS_CLAVE], cors: fal
       tx.set(pagoRef, resumen, { merge: true });
       if (resumen.estado === 'pagado' && ped.exists && ped.data().pago !== 'validado') {
         tx.update(pedRef, {
-          pago: 'validado', pagadoCon: 'tarjeta', validadoPor: 'TPV virtual', validadoEn: FieldValue.serverTimestamp(),
+          pago: 'validado', pagadoCon: datos.metodo || 'tarjeta', validadoPor: 'TPV virtual', validadoEn: FieldValue.serverTimestamp(),
           redsys: { operacion, autorizacion: resumen.autorizacion, importe: datos.importe / 100, entorno: datos.entorno || null },
           actualizado: FieldValue.serverTimestamp()
         });
-        avisar = { id: datos.pedido, ...ped.data(), web: datos.origen };
+        avisar = { id: datos.pedido, ...ped.data(), web: datos.origen, metodo: datos.metodo || 'tarjeta' };
       }
       if (resumen.estado === 'importe-no-coincide') logger.error('Importe distinto al esperado', { operacion, recibido: p.Ds_Amount, esperado: datos.importe });
     });
@@ -138,7 +142,7 @@ async function enviarAvisoPago(p) {
     if (!url || !clave) return;
     const r = await fetch(url, {
       method: 'POST', redirect: 'follow',
-      body: JSON.stringify({ tipo: 'validado', clave, web: p.web || 'https://tienda-crc.web.app',
+      body: JSON.stringify({ tipo: 'validado', clave, metodo: p.metodo, web: p.web || 'https://tienda-crc.web.app',
         datos: { numero: p.id, email: p.email, nombre: p.nombre, jugador: p.jugador, lineas: p.lineas, total: p.total, pago: 'validado', estado: p.estado } })
     });
     const res = await r.json().catch(() => ({}));

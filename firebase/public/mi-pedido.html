@@ -100,10 +100,10 @@ function seguirPago(p) {
   setTimeout(() => { if (espera.isConnected) espera.textContent = 'El banco todavía no ha confirmado el pago. Si te lo cobraron, en unos minutos aparecerá aquí como validado. No hace falta que pagues otra vez.'; }, 60000);
 }
 
-async function pagarConTarjeta(p, btn, msg) {
+async function pagarOnline(p, metodo, btn, msg) {
   btn.disabled = true; msg.className = 'ok'; msg.textContent = 'Conectando con el banco…';
   try {
-    const { data } = await llamar('iniciarPagoRedsys')({ pedido: p.id, origen: location.origin });
+    const { data } = await llamar('iniciarPagoRedsys')({ pedido: p.id, origen: location.origin, metodo });
     const f = el('form', { method: 'POST', action: data.url, style: 'display:none' });
     ['Ds_SignatureVersion', 'Ds_MerchantParameters', 'Ds_Signature'].forEach(k => f.append(el('input', { type: 'hidden', name: k, value: data[k] })));
     document.body.append(f); f.submit();
@@ -177,22 +177,25 @@ function tarjeta(p) {
   // Pago
   card.append(el('h3', { textContent: 'Cómo pagar' }));
   if (p.pago === 'validado') {
-    card.append(el('div', { className: 'aviso verde' }, [el('b', { textContent: '✓ Pago validado' + (p.pagadoCon === 'tarjeta' ? ' (pagado con tarjeta). ' : '. ') }), 'Gracias, no tienes que hacer nada más.']));
+    card.append(el('div', { className: 'aviso verde' }, [el('b', { textContent: '✓ Pago validado' + (p.pagadoCon === 'tarjeta' ? ' (pagado con tarjeta). ' : p.pagadoCon === 'bizum' ? ' (pagado con Bizum). ' : '. ') }), 'Gracias, no tienes que hacer nada más.']));
   } else {
-    if (config.pagoTarjeta) {
-      const btn = el('button', { type: 'button', className: 'btn btn-navy btn-full', textContent: '💳 Pagar ahora con tarjeta · ' + euro(p.total ?? totalDe(p.lineas)) });
+    const online = config.pagoTarjeta || config.pagoBizum;
+    if (online) {
+      const importe = euro(p.total ?? totalDe(p.lineas));
       const msg = el('p', { className: 'ok', role: 'status' });
-      btn.onclick = () => pagarConTarjeta(p, btn, msg);
-      card.append(btn, msg, el('p', { className: 'muted small', textContent: 'Pago seguro en la pasarela de CaixaBank. Al terminar volverás aquí y el pago quedará validado solo, sin subir justificante.' }));
-      if (config.instruccionesPago) card.append(el('p', { className: 'small', style: 'margin:14px 0 6px;font-weight:600', textContent: 'O, si lo prefieres, por transferencia o Bizum:' }));
+      const botones = el('div', { style: 'display:grid;gap:8px' });
+      if (config.pagoTarjeta) { const b = el('button', { type: 'button', className: 'btn btn-navy btn-full', textContent: '💳 Pagar con tarjeta · ' + importe }); b.onclick = () => pagarOnline(p, 'tarjeta', b, msg); botones.append(b); }
+      if (config.pagoBizum) { const b = el('button', { type: 'button', className: 'btn btn-full', style: 'background:#05c3dd;color:#fff', textContent: 'Pagar con Bizum · ' + importe }); b.onclick = () => pagarOnline(p, 'bizum', b, msg); botones.append(b); }
+      card.append(botones, msg, el('p', { className: 'muted small', textContent: 'Pago seguro en la pasarela de CaixaBank. Al terminar volverás aquí y el pago quedará validado solo, sin subir justificante.' }));
+      if (config.instruccionesPago) card.append(el('p', { className: 'small', style: 'margin:14px 0 6px;font-weight:600', textContent: 'O, si lo prefieres, por transferencia:' }));
     }
-    if (config.instruccionesPago || !config.pagoTarjeta) card.append(el('div', { className: 'pago-instr', textContent: config.instruccionesPago ? rellenar(config.instruccionesPago, p) : 'El club publicará aquí muy pronto las instrucciones de pago.' }));
+    if (config.instruccionesPago || !online) card.append(el('div', { className: 'pago-instr', textContent: config.instruccionesPago ? rellenar(config.instruccionesPago, p) : 'El club publicará aquí muy pronto las instrucciones de pago.' }));
     if (config.limitePago) card.append(el('p', { className: 'small' }, ['Fecha límite de pago: ', el('b', { textContent: config.limitePago })]));
   }
 
   // Justificante (no hace falta si se pagó con tarjeta)
-  if (p.pagadoCon === 'tarjeta') { card.append(el('p', { className: 'muted small', textContent: 'Entrega: ' + ENTREGA + '.' })); return card; }
-  card.append(el('h3', { textContent: config.pagoTarjeta ? 'Justificante (solo si pagas por transferencia o Bizum)' : 'Justificante de pago' }));
+  if (p.pagadoCon === 'tarjeta' || p.pagadoCon === 'bizum') { card.append(el('p', { className: 'muted small', textContent: 'Entrega: ' + ENTREGA + '.' })); return card; }
+  card.append(el('h3', { textContent: (config.pagoTarjeta || config.pagoBizum) ? 'Justificante (solo si pagas por transferencia)' : 'Justificante de pago' }));
   const estadoJ = el('div', { className: 'estadoJ' });
   const pintarJ = () => {
     estadoJ.textContent = '';
@@ -201,7 +204,7 @@ function tarjeta(p) {
       ver.onclick = () => abrir(p.justificante.ruta);
       estadoJ.append(el('p', {}, ['Enviado: ', ver, el('span', { className: 'muted small', textContent: ' · ' + fechaTxt(p.justificante.subido) })]));
     } else {
-      estadoJ.append(el('p', { className: 'muted', textContent: 'Todavía no has subido el justificante. Cuando hagas el pago, sube aquí la captura o el PDF de la transferencia o Bizum.' }));
+      estadoJ.append(el('p', { className: 'muted', textContent: 'Todavía no has subido el justificante. Cuando hagas el pago, sube aquí la captura o el PDF de la transferencia' + ((config.pagoTarjeta || config.pagoBizum) ? '.' : ' o Bizum.') }));
     }
   };
   pintarJ();

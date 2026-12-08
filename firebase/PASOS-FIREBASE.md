@@ -70,3 +70,6 @@ Cómo está montado:
    > Hola. Hemos terminado las pruebas en el entorno de test con nuestro número de comercio, terminal 1. Tipo de integración: Hosted / Redirección. Plataforma: desarrollo propio. Web: https://tienda.crcpozuelorugby.com. Solicitamos el paso a entorno real. Gracias.
 3. Cuando te manden la **clave real**: `firebase functions:secrets:set REDSYS_CLAVE` (pegas la clave real). En `functions/.env` cambia `REDSYS_ENTORNO=real` y, si te dan otro número de comercio o terminal, cámbialos en `.env.tienda-crc` y `.env`. Después: `firebase deploy --only functions`.
 4. Haz un pago real pequeño y comprueba que el pedido sale validado.
+
+### Bizum
+Comercia ya ha activado Bizum en el terminal (tarda 24/48 h en estar operativo). Como es un terminal Cyberpac, Mi pedido muestra un botón **«Pagar con Bizum»** aparte, que manda directamente a Bizum en la misma pasarela. Se activa en el panel → **Ajustes** → «Permitir pagar con Bizum». Para probar en test: teléfono 700 000 000 e importe máximo 10 € (crea una reserva de prueba de 1 anorak y edita el precio o usa un pedido pequeño).

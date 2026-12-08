@@ -21,7 +21,7 @@ const CONFIG = {
   // Email al que responden las familias. Vacío = la cuenta que instala el script.
   RESPONDER_A: '',
   ENTREGA: '18 y 19 de diciembre en las oficinas del club',
-  // Clave para los avisos de pago con tarjeta que envía Firebase. Cópiala del panel → Ajustes.
+  // Clave para los avisos de pago con tarjeta o Bizum que envía Firebase. Cópiala del panel → Ajustes.
   CLAVE_FUNCIONES: ''
 };
 
@@ -86,7 +86,7 @@ function avisoDesdeFunciones(d) {
   if (d.tipo !== 'validado') throw new Error('Tipo de aviso no válido.');
   const p = d.datos || {};
   if (!/^CRC-\d{1,6}$/.test(String(p.numero || ''))) throw new Error('Número de pedido no válido.');
-  return mandar('validado', p.numero, p, {}, d.web, ' con tarjeta');
+  return mandar('validado', p.numero, p, {}, d.web, d.metodo === 'bizum' ? ' por Bizum' : ' con tarjeta');
 }
 
 function mandar(tipo, id, p, cfg, webPedida, como) {
