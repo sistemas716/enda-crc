@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Reserva la ropa oficial del CRC Pozuelo Rugby.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2232%22 fill=%22%23f2c200%22/%3E%3Ctext x=%2232%22 y=%2245%22 font-size=%2240%22 text-anchor=%22middle%22 font-family=%22Georgia%22 font-style=%22italic%22 font-weight=%22800%22 fill=%22%230b1f4b%22%3Er%3C/text%3E%3C/svg%3E">
+<script src="config.js"></script>
+<title>Tienda CRC Pozuelo Rugby</title>
+<style>
+  :root{
+    --navy:#0b1f4b; --navy-2:#13306e; --gold:#f2c200; --gold-d:#c99f00;
+    --bg:#f4f6fa; --card:#ffffff; --text:#14213d; --muted:#5b6478; --line:#dfe4ee;
+    --ok:#1d7a46; --err:#b3261e; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.45}
+  header{background:var(--navy);color:#fff;border-bottom:5px solid var(--gold)}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+  .hero{display:flex;align-items:center;gap:16px;padding:22px 0}
+  .logo{width:54px;height:54px;border-radius:50%;background:var(--gold);color:var(--navy);display:grid;place-items:center;font:italic 800 30px Georgia,serif;flex:none}
+  .hero h1{margin:0;font-size:clamp(20px,4vw,28px);letter-spacing:.3px}
+  .hero p{margin:2px 0 0;color:#c9d3ea;font-size:15px}
+  .mi-pedido{margin-left:auto;background:var(--gold);color:var(--navy);text-decoration:none;font-weight:700;border-radius:10px;padding:10px 14px;white-space:nowrap}
+  .mi-pedido:hover{background:var(--gold-d)}
+  .notice a{color:var(--navy);font-weight:700}
+  .notice{background:#fff8d6;border:1px solid #f0d978;color:#5a4a00;border-radius:10px;padding:12px 14px;margin:20px 0 4px;font-size:15px}
+  .countdown{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;background:#fff;border:2px solid var(--gold);border-radius:10px;padding:12px 14px;margin:10px 0 4px}
+  .cd-label{font-size:15px;color:var(--navy)}
+  .cd-clock{display:flex;gap:8px}
+  .cd-unit{background:var(--navy);color:#fff;border-radius:8px;min-width:58px;padding:6px 8px;text-align:center;line-height:1.1}
+  .cd-unit b{display:block;font-size:24px;color:var(--gold);font-variant-numeric:tabular-nums}
+  .cd-unit span{font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  .countdown.closed{border-color:var(--err);background:#fdecea}
+  .countdown.closed .cd-label{color:var(--err);font-weight:700;font-size:17px}
+  .delivery{background:var(--navy);color:#fff;border-left:6px solid var(--gold);border-radius:10px;padding:12px 14px;margin:10px 0 4px;font-size:16px}
+  .delivery b{color:var(--gold)}
+  .layout{display:grid;grid-template-columns:1fr 340px;gap:24px;align-items:start;padding:16px 0 48px}
+  @media (max-width:880px){.layout{grid-template-columns:1fr}}
+  .products{display:grid;gap:20px}
+  .card.single{display:grid;grid-template-columns:1fr 1fr}
+  @media (max-width:760px){.card.single{grid-template-columns:1fr}}
+  .gallery{border-right:1px solid var(--line);display:flex;flex-direction:column}
+  @media (max-width:760px){.gallery{border-right:0}}
+  .card.single .img{height:440px;border-bottom:0}
+  @media (max-width:600px){.card.single .img{height:340px}}
+  .thumbs{display:flex;gap:8px;justify-content:center;padding:0 14px 14px}
+  .thumbs button{width:64px;height:64px;padding:2px;border:2px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
+  .thumbs button.on{border-color:var(--gold)}
+  .thumbs img{width:100%;height:100%;object-fit:cover;border-radius:5px}
+  .color{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+  .dot{width:16px;height:16px;border-radius:50%;background:#1b2550;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:0 1px 3px rgba(11,31,75,.08),0 6px 20px rgba(11,31,75,.06);overflow:hidden;display:flex;flex-direction:column}
+  .card .img{background:#fff;height:320px;padding:14px;border-bottom:1px solid var(--line)}
+  .card .img img{display:block;width:100%;height:100%;object-fit:contain}
+  @media (max-width:600px){.card .img{height:280px}}
+  .card .buy{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+  .card .body{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1}
+  .card h2{margin:0;font-size:24px;color:var(--navy)}
+  @media (max-width:600px){.card h2{min-height:0}}
+  .card .desc{margin:0;color:var(--muted);font-size:14px}
+  .price{font-weight:700;color:var(--navy)}
+  .row{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+  label{font-size:13px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px}
+  select,input[type=text],input[type=email],input[type=tel],textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--text)}
+  select:focus,input:focus,textarea:focus{outline:2px solid var(--gold);border-color:var(--gold)}
+  .qty{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+  .qty button{width:38px;border:0;background:#eef1f7;font-size:20px;cursor:pointer;color:var(--navy)}
+  .qty input{width:46px;text-align:center;border:0;font-size:16px;padding:10px 0}
+  .btn{appearance:none;border:0;border-radius:10px;padding:12px 16px;font:600 16px system-ui,sans-serif;cursor:pointer}
+  .btn-gold{background:var(--gold);color:var(--navy)}
+  .btn-gold:hover{background:var(--gold-d)}
+  .btn-navy{background:var(--navy);color:#fff;width:100%}
+  .btn-navy:hover{background:var(--navy-2)}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  .link{background:none;border:0;color:var(--navy-2);text-decoration:underline;cursor:pointer;padding:0;font-size:14px;text-align:left}
+  .guide{display:none;overflow-x:auto}
+  .guide.open{display:block}
+  .guide table{border-collapse:collapse;font-size:13px;min-width:100%}
+  .guide th,.guide td{border:1px solid var(--line);padding:4px 6px;text-align:center;white-space:nowrap}
+  .guide th{background:#eef1f7;color:var(--navy)}
+  .guide small{color:var(--muted)}
+  .added{color:var(--ok);font-size:14px;min-height:20px}
+  aside{position:sticky;top:16px}
+  @media (max-width:880px){aside{position:static}}
+  .panel{background:var(--card);border-radius:var(--radius);box-shadow:0 1px 3px rgba(11,31,75,.08),0 6px 20px rgba(11,31,75,.06);padding:18px}
+  .panel h3{margin:0 0 12px;color:var(--navy);font-size:18px;display:flex;justify-content:space-between;align-items:center}
+  .badge{background:var(--gold);color:var(--navy);border-radius:999px;padding:2px 10px;font-size:14px}
+  .cart-empty{color:var(--muted);font-size:14px;margin:0}
+  .cart-line{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .cart-line b{color:var(--navy)}
+  .cl-act{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+  .qty.sm button{width:30px;height:30px;font-size:17px}
+  .qty.sm span{min-width:28px;display:grid;place-items:center;font-weight:600}
+  .cart-line .rm{background:none;border:0;color:var(--err);cursor:pointer;font-size:13px;padding:0}
+  .total{display:flex;justify-content:space-between;font-weight:700;margin:12px 0 4px;color:var(--navy)}
+  .form{margin-top:16px;display:none}
+  .form.show{display:block}
+  .field{margin-bottom:12px}
+  .check{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--text);font-weight:400}
+  .check input{margin-top:3px;width:18px;height:18px;flex:none}
+  .err{color:var(--err);font-size:14px;margin:8px 0 0;min-height:18px}
+  .done{text-align:center;padding:12px 4px}
+  .done .tick{width:56px;height:56px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;font-size:30px;margin:0 auto 10px}
+  .done h3{justify-content:center}
+  .done code{background:#eef1f7;padding:2px 8px;border-radius:6px;font-size:16px;color:var(--navy)}
+  .chart{display:block;width:100%;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;cursor:zoom-in;text-align:center}
+  .chart:hover{border-color:var(--gold)}
+  .chart img{display:block;width:100%;height:auto}
+  .chart span{display:block;font-size:13px;color:var(--navy-2);margin-top:6px;font-weight:600}
+  .guia{background:var(--card);border-radius:var(--radius);box-shadow:0 1px 3px rgba(11,31,75,.08),0 6px 20px rgba(11,31,75,.06);padding:20px;margin:0 0 40px}
+  .guia h2{margin:0 0 6px;color:var(--navy)}
+  .guia p{margin:0 0 14px;color:var(--muted);font-size:15px}
+  .guia figure{margin:0 0 18px}
+  .guia figcaption{font-weight:700;color:var(--navy);margin-bottom:6px}
+  .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .guia .scroll img{display:block;width:100%;min-width:720px;height:auto}
+  .zoom{position:fixed;inset:0;background:rgba(8,16,40,.75);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+  .zoom.open{display:flex}
+  .zoom-box{background:#fff;border-radius:var(--radius);width:min(1200px,100%);padding:14px;max-height:92vh;overflow:auto}
+  .zoom-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;color:var(--navy)}
+  .zoom-head button{border:0;background:#eef1f7;border-radius:50%;width:36px;height:36px;font-size:18px;cursor:pointer;color:var(--navy);flex:none}
+  .zoom .scroll img{display:block;width:100%;min-width:900px;height:auto}
+  .only-wide img{display:block;width:100%;height:auto}
+  .only-narrow{display:none}
+  .vt{border-collapse:collapse;width:100%;font-size:15px}
+  .vt th,.vt td{border:1px solid var(--line);padding:7px 10px;text-align:center}
+  .vt thead th{background:var(--navy);color:#fff;font-size:13px}
+  .vt tbody th{background:#eef1f7;color:var(--navy)}
+  #guiaTallas{display:grid;grid-template-columns:1fr;gap:8px}
+  @media (max-width:700px){
+    .only-wide{display:none} .only-narrow{display:block}
+    #guiaTallas{grid-template-columns:1fr}
+    .vt{font-size:13px} .vt th,.vt td{padding:5px 4px}
+  }
+  .zoom-hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+  footer{color:var(--muted);font-size:13px;text-align:center;padding:0 16px 32px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap hero">
+    <div class="logo" aria-hidden="true">r</div>
+    <div>
+      <h1>Tienda CRC Pozuelo Rugby</h1>
+      <p>Ropa oficial del club · Reservas</p>
+    </div>
+    <a class="mi-pedido" href="/mi-pedido">Mi pedido</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="notice" id="notice"><b>Esto es una reserva, no un pago.</b> Recogemos todas las reservas, hacemos un pedido conjunto al fabricante y te confirmamos la forma de pago. Ahora no tienes que pagar nada.</div>
+  <div class="countdown" id="countdown" aria-live="polite">
+    <div class="cd-label">Los pedidos se cierran el <b>8 de diciembre a las 24:00</b></div>
+    <div class="cd-clock" id="cdClock"></div>
+  </div>
+  <div class="delivery">📦 <b>Entrega: 18 y 19 de diciembre</b> en las oficinas del club.</div>
+
+  <div class="layout">
+    <section class="products" id="products"></section>
+
+    <aside>
+      <div class="panel" id="panel">
+        <h3>Tu reserva <span class="badge" id="count">0</span></h3>
+        <div id="cart"></div>
+        <button class="btn btn-navy" id="goForm" disabled>Continuar con la reserva</button>
+
+        <form class="form" id="form" novalidate>
+          <div class="field"><label for="nombre">Nombre y apellidos *</label><input type="text" id="nombre" autocomplete="name" required maxlength="120"></div>
+          <div class="field"><label for="email">Email *</label><input type="email" id="email" autocomplete="email" required maxlength="120"></div>
+          <div class="field"><label for="telefono">Teléfono *</label><input type="tel" id="telefono" autocomplete="tel" required maxlength="30"></div>
+          <div class="field"><label for="jugador">Nombre del jugador/a</label><input type="text" id="jugador" maxlength="120"></div>
+          <div class="field"><label for="categoria">Categoría o equipo *</label>
+            <select id="categoria" required>
+              <option value="">Elige una opción</option>
+              <option>Escuela</option><option>Sub-14</option><option>Sub-16</option><option>Sub-18</option>
+              <option>Sénior masculino</option><option>Sénior femenino</option><option>Veteranos</option>
+              <option>Familia / Socio</option><option>Otro</option>
+            </select></div>
+          <div class="field"><label for="obs">Observaciones</label><textarea id="obs" rows="3" maxlength="1000"></textarea></div>
+          <div class="field"><label class="check"><input type="checkbox" id="acepto"> Entiendo que esto es una reserva y que el club me confirmará el pedido y la forma de pago antes de fabricarlo.</label></div>
+          <button class="btn btn-gold" style="width:100%" type="submit" id="send">Enviar reserva</button>
+          <p class="err" id="err" role="alert"></p>
+        </form>
+      </div>
+    </aside>
+  </div>
+  <section class="guia" aria-labelledby="guiaH">
+    <h2 id="guiaH">Guía de tallas</h2>
+    <p>Medidas de la prenda en centímetros: <b>pecho</b> de axila a axila y <b>largo</b> desde el hombro hasta el bajo. Compáralas con una chaqueta que ya te quede bien.</p>
+    <div id="guiaTallas"></div>
+  </section>
+</main>
+<div class="zoom" id="zoom" role="dialog" aria-modal="true" aria-labelledby="zoomTitle">
+  <div class="zoom-box">
+    <div class="zoom-head"><b id="zoomTitle"></b><button type="button" id="zoomClose" aria-label="Cerrar">✕</button></div>
+    <div id="zoomPic"></div>
+    <p class="zoom-hint">Medidas de la prenda en cm: pecho de axila a axila, largo desde el hombro.</p>
+  </div>
+</div>
+<footer>CRC Pozuelo Rugby · Las prendas son de Mercury con el escudo del club.</footer>
+
+<script>
+const PRODUCTS = [
+  { id:'chaqueton', nombre:'Anorak Sugon CRC', precio:50,
+    color:'Azul marino',
+    desc:'Anorak acolchado 3/4 en azul marino (100% nylon) con detalles blancos en los hombros. Capucha desmontable, bolsillos con cremallera y bolsillo interior. Escudo CRC Pozuelo Rugby bordado en amarillo.',
+    imgs:['img/anorak-marino.jpg','img/anorak-marino-modelo.jpg'], tablaImg:'img/tallas-anorak.png',
+    tallas:['4','6','8','10','12','14','S','M','L','XL','XXL','3XL'],
+    pecho:[41.5,43,44,46.5,48.5,50,56,57,59,61,63,65],
+    largo:[55,56.5,58,63,64,66.5,74,75,76,79,80,81] }
+];
+const MAX_QTY = 10;
+// Cierre de pedidos: 8 de diciembre a las 24:00 (hora de Madrid)
+const CIERRE = new Date('2026-12-09T00:00:00+01:00');
+const cerrado = () => Date.now() >= CIERRE.getTime();
+let cart = [];
+
+const $ = s => document.querySelector(s);
+const el = (tag, props={}, kids=[]) => { const e=document.createElement(tag); Object.assign(e,props); kids.forEach(k=>e.append(k)); return e; };
+const euro = n => n.toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+
+function renderProducts(){
+  const box = $('#products');
+  PRODUCTS.forEach(p => {
+    const sel = el('select',{id:'t-'+p.id});
+    sel.append(el('option',{value:'',textContent:'Elige talla'}));
+    p.tallas.forEach(t => sel.append(el('option',{value:t,textContent:t})));
+    const qIn = el('input',{type:'text',inputMode:'numeric',value:'0',ariaLabel:'Cantidad'});
+    const minus = el('button',{type:'button',textContent:'−',ariaLabel:'Menos'});
+    const plus = el('button',{type:'button',textContent:'+',ariaLabel:'Más'});
+    const clampQ = v => Math.max(0, Math.min(MAX_QTY, parseInt(v,10)||0));
+    minus.onclick = () => qIn.value = clampQ(+qIn.value-1);
+    plus.onclick = () => qIn.value = clampQ(+qIn.value+1);
+    qIn.onchange = () => qIn.value = clampQ(qIn.value);
+    const msg = el('div',{className:'added'});
+    const add = el('button',{type:'button',className:'btn btn-gold',textContent:'Añadir a la reserva'});
+    add.onclick = () => {
+      if(cerrado()){ msg.style.color='var(--err)'; msg.textContent='Los pedidos ya están cerrados.'; return; }
+      if(!sel.value){ msg.style.color='var(--err)'; msg.textContent='Elige una talla primero.'; sel.focus(); return; }
+      if(clampQ(qIn.value)<1){ msg.style.color='var(--err)'; msg.textContent='Pon al menos 1 unidad con el botón +.'; return; }
+      addToCart(p, sel.value, clampQ(qIn.value));
+      msg.style.color='var(--ok)'; msg.textContent='✓ Añadido: '+p.nombre+' talla '+sel.value+' × '+clampQ(qIn.value);
+      sel.value=''; qIn.value='0';
+    };
+    const chart = el('button',{type:'button',className:'chart',ariaLabel:'Ampliar guía de tallas de '+p.nombre},[
+      chartPic(p),
+      el('span',{textContent:'🔍 Guía de tallas · toca para ampliar'})
+    ]);
+    chart.onclick = () => openZoom(p);
+    const priceTxt = p.precio ? euro(p.precio).replace(/,00/,'') : 'Precio a confirmar';
+    const main = el('img',{src:p.imgs[0],alt:p.nombre+' en '+p.color});
+    const thumbs = el('div',{className:'thumbs'});
+    p.imgs.forEach((src,i)=>{ const b=el('button',{type:'button',className:i?'':'on',ariaLabel:'Ver foto '+(i+1)},[el('img',{src,alt:''})]);
+      b.onclick=()=>{ main.src=src; thumbs.querySelectorAll('button').forEach(x=>x.className=''); b.className='on'; }; thumbs.append(b); });
+    box.append(el('article',{className:'card single'},[
+      el('div',{className:'gallery'},[el('div',{className:'img'},[main]), thumbs]),
+      el('div',{className:'body'},[
+        el('h2',{textContent:p.nombre}),
+        el('div',{className:'color'},[el('span',{className:'dot'}), document.createTextNode('Color: '+p.color)]),
+        el('div',{className:'price',textContent:priceTxt}),
+        el('p',{className:'desc',textContent:p.desc}),
+        chart,
+        el('div',{className:'buy'},[el('div',{className:'row'},[
+          el('div',{style:'flex:1;min-width:120px'},[el('label',{htmlFor:'t-'+p.id,textContent:'Talla'}),sel]),
+          el('div',{},[el('label',{textContent:'Cantidad'}),el('div',{className:'qty'},[minus,qIn,plus])])
+        ]),
+        add, msg])
+      ])
+    ]));
+  });
+}
+
+function sizeTable(p){
+  const tb=el('table',{className:'vt'});
+  const hr=el('tr'); ['Talla','Pecho (cm)','Largo (cm)'].forEach(h=>hr.append(el('th',{textContent:h}))); tb.append(el('thead',{},[hr]));
+  const body=el('tbody');
+  p.tallas.forEach((tl,i)=>{ const r=el('tr'); [tl,p.pecho[i],p.largo[i]].forEach((v,j)=>r.append(el(j?'td':'th',{textContent:String(v).replace('.',',')}))); body.append(r); });
+  tb.append(body); return tb;
+}
+function chartPic(p){
+  const pic=el('picture');
+  pic.append(el('source',{media:'(max-width: 700px)',srcset:p.tablaImg.replace('.png','-movil.png')}));
+  pic.append(el('img',{src:p.tablaImg,alt:'Guía de tallas de '+p.nombre+': medidas de pecho y largo en cm'}));
+  return pic;
+}
+function openZoom(p){
+  const box=$('#zoom'); $('#zoomTitle').textContent='Guía de tallas · '+p.nombre;
+  const s=$('#zoomPic'); s.textContent=''; s.append(el('div',{className:'only-wide'},[chartPic(p)]), el('div',{className:'only-narrow'},[sizeTable(p)])); box.classList.add('open'); $('#zoomClose').focus();
+}
+$('#zoomClose').onclick = () => $('#zoom').classList.remove('open');
+$('#zoom').onclick = e => { if(e.target.id==='zoom') $('#zoom').classList.remove('open'); };
+document.addEventListener('keydown', e => { if(e.key==='Escape') $('#zoom').classList.remove('open'); });
+
+function renderGuide(){
+  const box=$('#guiaTallas');
+  PRODUCTS.forEach(p => box.append(el('figure',{},[
+    el('figcaption',{textContent:p.nombre}),
+    el('div',{className:'only-wide'},[chartPic(p)]), el('div',{className:'only-narrow'},[sizeTable(p)])
+  ])));
+}
+
+function addToCart(p, talla, cantidad){
+  const line = cart.find(l => l.id===p.id && l.talla===talla);
+  if(line) line.cantidad = Math.min(MAX_QTY, line.cantidad + cantidad);
+  else cart.push({id:p.id, producto:p.nombre, talla, cantidad, precio:p.precio});
+  renderCart();
+}
+
+function renderCart(){
+  const box = $('#cart'); box.textContent='';
+  const n = cart.reduce((s,l)=>s+l.cantidad,0);
+  $('#count').textContent = n;
+  $('#goForm').disabled = n===0 || cerrado();
+  if(!n){ box.append(el('p',{className:'cart-empty',textContent:'Todavía no has añadido ningún anorak. Elige talla y cantidad y pulsa «Añadir a la reserva». Puedes añadir varias tallas.'})); $('#form').classList.remove('show'); $('#goForm').style.display=''; return; }
+  cart.forEach((l,i) => {
+    const set = q => { if(q<=0) cart.splice(i,1); else l.cantidad=Math.min(MAX_QTY,q); renderCart(); };
+    const m = el('button',{type:'button',textContent:'−',ariaLabel:'Una menos'}); m.onclick=()=>set(l.cantidad-1);
+    const pl = el('button',{type:'button',textContent:'+',ariaLabel:'Una más'}); pl.onclick=()=>set(l.cantidad+1);
+    const rm = el('button',{type:'button',className:'rm',textContent:'Quitar'}); rm.onclick=()=>set(0);
+    box.append(el('div',{className:'cart-line'},[
+      el('div',{},[el('b',{textContent:l.producto}),el('div',{textContent:'Talla '+l.talla+(l.precio?' · '+euro(l.precio*l.cantidad):'')})]),
+      el('div',{className:'cl-act'},[el('div',{className:'qty sm'},[m,el('span',{textContent:String(l.cantidad)}),pl]), rm])
+    ]));
+  });
+  const priced = cart.every(l=>l.precio);
+  box.append(el('div',{className:'total'},[el('span',{textContent:n+(n===1?' prenda':' prendas')}), el('span',{textContent: priced ? 'Total: '+euro(cart.reduce((s,l)=>s+l.precio*l.cantidad,0)) : ''})]));
+}
+
+$('#goForm').onclick = () => { $('#form').classList.add('show'); $('#goForm').style.display='none'; $('#nombre').focus(); };
+
+$('#form').onsubmit = e => {
+  e.preventDefault();
+  const v = id => $('#'+id).value.trim();
+  const err = $('#err'); err.textContent='';
+  if(cerrado()) return err.textContent='Los pedidos ya están cerrados.';
+  if(!cart.length) return err.textContent='Añade al menos una prenda.';
+  if(!v('nombre')) return err.textContent='Escribe tu nombre y apellidos.';
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) return err.textContent='Revisa el email: lo necesitamos para enviarte la confirmación.';
+  if(v('telefono').replace(/\D/g,'').length<9) return err.textContent='Escribe un teléfono válido.';
+  if(!v('categoria')) return err.textContent='Elige la categoría o equipo.';
+  if(!$('#acepto').checked) return err.textContent='Marca la casilla para confirmar que es una reserva.';
+  const data = { nombre:v('nombre'), email:v('email'), telefono:v('telefono'), jugador:v('jugador'), categoria:v('categoria'), observaciones:v('obs'),
+    lineas: cart.map(l=>({id:l.id,talla:l.talla,cantidad:l.cantidad})) };
+  const btn = $('#send'); btn.disabled=true; btn.textContent='Enviando…';
+  const fail = msg => { btn.disabled=false; btn.textContent='Enviar reserva'; err.textContent=msg; };
+  if(!window.TIENDA_API_URL) return fail('Las reservas todavía no están abiertas. Vuelve a intentarlo en unos días.');
+  fetch(window.TIENDA_API_URL, { method:'POST', body: JSON.stringify(data) })
+    .then(r => r.json())
+    .then(res => res && res.ok ? showDone(res, data.email) : fail('No se ha podido enviar: '+((res && res.error) || 'inténtalo de nuevo en unos minutos.')))
+    .catch(() => fail('No se ha podido enviar. Revisa tu conexión e inténtalo de nuevo.'));
+};
+
+function showDone(res, email){
+  const panel = $('#panel'); panel.textContent='';
+  const again = el('button',{type:'button',className:'btn btn-navy',textContent:'Hacer otra reserva'});
+  again.onclick = () => location.reload();
+  panel.append(el('div',{className:'done'},[
+    el('div',{className:'tick',textContent:'✓'}),
+    el('h3',{textContent:'¡Reserva recibida!'}),
+    el('p',{},[document.createTextNode('Tu número de reserva es '), el('code',{textContent:res.pedido})]),
+    el('p',{textContent:'Te hemos enviado un email a '+email+' con el resumen. Si no lo ves, mira en la carpeta de spam.'}),
+    el('p',{textContent:'Entrega: 18 y 19 de diciembre en las oficinas del club. El club te contactará para confirmar el pedido y la forma de pago.'}),
+    again
+  ]));
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function tick(){
+  const box=$('#countdown'), clock=$('#cdClock');
+  let ms=CIERRE.getTime()-Date.now();
+  if(ms<=0){
+    box.classList.add('closed');
+    box.querySelector('.cd-label').textContent='Pedidos cerrados. El plazo terminó el 8 de diciembre a las 24:00.';
+    const n=$('#notice'); n.textContent='';
+    n.append(el('b',{textContent:'¿Ya hiciste tu reserva? '}), 'Entra en ', el('a',{href:'/mi-pedido',textContent:'Mi pedido'}), ' con tu email para ver el importe, cómo pagar y subir el justificante de pago.');
+    clock.textContent='';
+    document.querySelectorAll('.card .btn-gold, .card select, .card .qty button, #goForm, #send').forEach(b=>b.disabled=true);
+    return false;
+  }
+  const s=Math.floor(ms/1000), parts=[[Math.floor(s/86400),'días'],[Math.floor(s%86400/3600),'horas'],[Math.floor(s%3600/60),'min'],[s%60,'seg']];
+  clock.textContent='';
+  parts.forEach(([v,l])=>clock.append(el('div',{className:'cd-unit'},[el('b',{textContent:String(v).padStart(2,'0')}),el('span',{textContent:l})])));
+  return true;
+}
+renderProducts(); renderGuide(); renderCart();
+if(tick()){ const iv=setInterval(()=>{ if(!tick()) { clearInterval(iv); renderCart(); tick(); } },1000); }
+</script>
+</body>
+</html>

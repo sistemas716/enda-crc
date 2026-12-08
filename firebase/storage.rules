@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// Justificantes de pago: justificantes/{pedido}/{archivo}
+// Los sube la familia dueña del pedido (o un administrador). Solo PDF o imagen, máximo 10 MB.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function conectado() {
+      return request.auth != null && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+    function miEmail() { return request.auth.token.email.lower(); }
+    function esAdmin() {
+      return conectado() && firestore.exists(/databases/(default)/documents/admins/$(miEmail()));
+    }
+    function esDueno(pedido) {
+      return conectado()
+        && firestore.get(/databases/(default)/documents/pedidos/$(pedido)).data.email == miEmail();
+    }
+
+    match /justificantes/{pedido}/{archivo} {
+      allow read: if esAdmin() || esDueno(pedido);
+      allow create: if resource == null && (esAdmin() || esDueno(pedido))
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType == 'application/pdf');
+      allow update, delete: if esAdmin();
+    }
+  }
+}

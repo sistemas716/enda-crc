@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mi pedido · Tienda CRC Pozuelo Rugby</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2232%22 fill=%22%23f2c200%22/%3E%3Ctext x=%2232%22 y=%2245%22 font-size=%2240%22 text-anchor=%22middle%22 font-family=%22Georgia%22 font-style=%22italic%22 font-weight=%22800%22 fill=%22%230b1f4b%22%3Er%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/zona.css">
+<script src="js/firebase-config.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap hero">
+    <a href="/"><div class="logo" aria-hidden="true">r</div>
+    <div><h1>Mi pedido</h1><p>Tienda CRC Pozuelo Rugby</p></div></a>
+    <div class="sesion" id="sesion"></div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="panel estrecho" id="acceso"></div>
+  <div id="contenido"></div>
+</main>
+<footer>CRC Pozuelo Rugby · <a href="/">Volver a la tienda</a></footer>
+
+<script type="module">
+import { db, storage, iniciarAcceso, pintarSesion, leerConfig, $, el, euro, fechaTxt, aFecha, chipPago, rellenar, totalDe, TALLAS, ENTREGA } from './js/app.js';
+import { collection, query, where, getDocs, doc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
+
+const MAX_MB = 10;
+let usuario, config = {};
+
+iniciarAcceso({
+  caja: $('#acceso'),
+  titulo: 'Entra para ver tu pedido',
+  texto: 'Escribe el email que usaste al hacer la reserva y te enviaremos un enlace para entrar. No necesitas contraseña.',
+  onSinSesion: () => { $('#acceso').classList.remove('oculto'); $('#contenido').textContent = ''; },
+  onUsuario: async user => {
+    usuario = user;
+    $('#acceso').classList.add('oculto');
+    pintarSesion(user);
+    await cargar();
+  }
+});
+
+async function cargar() {
+  const box = $('#contenido');
+  box.textContent = '';
+  box.append(el('div', { className: 'panel' }, el('p', { className: 'muted', textContent: 'Cargando tu pedido…' })));
+  let pedidos;
+  try {
+    config = await leerConfig();
+    const snap = await getDocs(query(collection(db, 'pedidos'), where('email', '==', usuario.email.toLowerCase())));
+    pedidos = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (aFecha(a.fecha) || 0) - (aFecha(b.fecha) || 0));
+  } catch (e) {
+    console.error(e);
+    box.textContent = '';
+    box.append(el('div', { className: 'panel' }, el('p', { className: 'err', textContent: 'No se ha podido cargar tu pedido. Recarga la página en unos minutos.' })));
+    return;
+  }
+  box.textContent = '';
+  if (config.avisoGeneral) box.append(el('div', { className: 'aviso azul', textContent: config.avisoGeneral }));
+  if (!pedidos.length) {
+    box.append(el('div', { className: 'panel estrecho' }, [
+      el('h2', { textContent: 'No encontramos reservas' }),
+      el('p', {}, ['No hay ninguna reserva con el email ', el('b', { textContent: usuario.email }), '.']),
+      el('p', { className: 'muted', textContent: 'Si reservaste con otro email, sal y entra con ese. Si crees que es un error, escribe al club indicando tu nombre y el del jugador/a.' })
+    ]));
+    return;
+  }
+  pedidos.forEach(p => box.append(tarjeta(p)));
+}
+
+function tarjeta(p) {
+  const anulada = p.estado === 'anulada';
+  const card = el('section', { className: 'panel', id: 'p-' + p.id });
+  const chips = el('div', {}, [
+    anulada ? el('span', { className: 'chip anulada', textContent: 'Anulada' }) : chipPago(p.pago),
+    ' ',
+    p.entregado ? el('span', { className: 'chip entregado', textContent: 'Entregado' }) : p.listo ? el('span', { className: 'chip listo', textContent: '¡Listo para recoger!' }) : null
+  ]);
+  card.append(el('div', { className: 'pedido-cab' }, [
+    el('div', {}, [el('span', { className: 'muted', textContent: 'Reserva ' }), el('code', { textContent: p.numero || p.id })]),
+    chips
+  ]));
+  card.append(el('p', { className: 'muted small', textContent: [p.nombre, p.jugador && ('Jugador/a: ' + p.jugador), p.categoria, fechaTxt(p.fecha)].filter(Boolean).join(' · ') }));
+
+  if (p.listo && !p.entregado && !anulada) {
+    card.append(el('div', { className: 'aviso verde' }, [el('b', { textContent: '¡Tu pedido está listo! ' }), config.avisoListo || ('Puedes recogerlo el ' + ENTREGA + '.')]));
+  }
+
+  // Prendas (con cambio de talla si está permitido)
+  const limite = aFecha(config.limiteCambios);
+  const puedeCambiar = !anulada && limite && Date.now() < limite.getTime() && (p.lineas || []).length <= 6;
+  const tabla = el('table', { className: 'lineas' });
+  tabla.append(el('thead', {}, el('tr', {}, [el('th', { textContent: 'Prenda' }), el('th', { textContent: 'Talla' }), el('th', { className: 'num', textContent: 'Cant.' }), el('th', { className: 'num', textContent: 'Importe' })])));
+  const tb = el('tbody');
+  const selects = [];
+  (p.lineas || []).forEach(l => {
+    let celdaTalla = l.talla;
+    if (puedeCambiar) {
+      const s = el('select', { ariaLabel: 'Talla de ' + l.producto, style: 'max-width:110px;padding:6px 8px' });
+      TALLAS.forEach(t => s.append(el('option', { value: t, textContent: t, selected: t === String(l.talla) })));
+      selects.push(s); celdaTalla = s;
+    }
+    tb.append(el('tr', {}, [el('td', { textContent: l.producto }), el('td', {}, celdaTalla), el('td', { className: 'num', textContent: l.cantidad }), el('td', { className: 'num', textContent: euro(l.importe) })]));
+  });
+  tabla.append(tb, el('tfoot', {}, el('tr', {}, [el('td', { colSpan: 3, textContent: 'Total a pagar' }), el('td', { className: 'num', textContent: euro(p.total ?? totalDe(p.lineas)) })])));
+  card.append(tabla);
+
+  if (puedeCambiar) {
+    const msg = el('p', { className: 'ok', role: 'status' });
+    const guardar = el('button', { type: 'button', className: 'btn btn-ghost btn-sm', textContent: 'Guardar cambio de talla', disabled: true });
+    selects.forEach((s, i) => s.onchange = () => { guardar.disabled = selects.every((x, j) => x.value === String(p.lineas[j].talla)); msg.textContent = ''; });
+    guardar.onclick = async () => {
+      guardar.disabled = true; msg.className = 'ok'; msg.textContent = 'Guardando…';
+      const lineas = p.lineas.map((l, i) => ({ producto: l.producto, talla: selects[i].value, cantidad: l.cantidad, precio: l.precio, importe: l.importe }));
+      try {
+        await updateDoc(doc(db, 'pedidos', p.id), { lineas, cambiadoPorFamilia: true, actualizado: serverTimestamp() });
+        p.lineas = lineas;
+        msg.textContent = '✓ Talla cambiada.';
+      } catch (e) {
+        console.error(e); guardar.disabled = false; msg.className = 'err';
+        msg.textContent = 'No se ha podido cambiar. Puede que el plazo de cambios ya haya terminado.';
+      }
+    };
+    card.append(el('p', { className: 'muted small', textContent: 'Puedes cambiar la talla hasta el ' + fechaTxt(limite) + '.' }), guardar, msg);
+  }
+
+  if (anulada) {
+    card.append(el('p', { className: 'muted', textContent: 'Esta reserva está anulada. Si es un error, escribe al club.' }));
+    return card;
+  }
+
+  // Pago
+  card.append(el('h3', { textContent: 'Cómo pagar' }));
+  if (p.pago === 'validado') {
+    card.append(el('div', { className: 'aviso verde' }, [el('b', { textContent: '✓ Pago validado. ' }), 'Gracias, no tienes que hacer nada más.']));
+  } else {
+    card.append(el('div', { className: 'pago-instr', textContent: config.instruccionesPago ? rellenar(config.instruccionesPago, p) : 'El club publicará aquí muy pronto las instrucciones de pago.' }));
+    if (config.limitePago) card.append(el('p', { className: 'small' }, ['Fecha límite de pago: ', el('b', { textContent: config.limitePago })]));
+  }
+
+  // Justificante
+  card.append(el('h3', { textContent: 'Justificante de pago' }));
+  const estadoJ = el('div', { className: 'estadoJ' });
+  const pintarJ = () => {
+    estadoJ.textContent = '';
+    if (p.justificante && p.justificante.ruta) {
+      const ver = el('button', { type: 'button', className: 'link', textContent: p.justificante.nombre || 'Ver justificante' });
+      ver.onclick = () => abrir(p.justificante.ruta);
+      estadoJ.append(el('p', {}, ['Enviado: ', ver, el('span', { className: 'muted small', textContent: ' · ' + fechaTxt(p.justificante.subido) })]));
+    } else {
+      estadoJ.append(el('p', { className: 'muted', textContent: 'Todavía no has subido el justificante. Cuando hagas el pago, sube aquí la captura o el PDF de la transferencia o Bizum.' }));
+    }
+  };
+  pintarJ();
+  card.append(estadoJ);
+  if (p.pago !== 'validado') {
+    const file = el('input', { type: 'file', accept: 'application/pdf,image/*', id: 'f-' + p.id });
+    const subir = el('button', { type: 'button', className: 'btn btn-gold', textContent: p.justificante ? 'Sustituir justificante' : 'Subir justificante' });
+    const msg = el('p', { className: 'ok', role: 'status' });
+    subir.onclick = async () => {
+      const f = file.files[0];
+      msg.className = 'err';
+      if (!f) return msg.textContent = 'Elige primero el archivo (PDF o foto).';
+      const tipo = f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : '');
+      if (!(tipo === 'application/pdf' || tipo.startsWith('image/'))) return msg.textContent = 'Solo se admiten PDF o fotos.';
+      if (f.size > MAX_MB * 1024 * 1024) return msg.textContent = 'El archivo pesa más de ' + MAX_MB + ' MB. Haz una captura de pantalla en su lugar.';
+      subir.disabled = true; msg.className = 'ok'; msg.textContent = 'Subiendo…';
+      const limpio = f.name.normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80) || 'justificante';
+      const ruta = 'justificantes/' + p.id + '/' + Date.now() + '-' + limpio;
+      try {
+        await uploadBytes(ref(storage, ruta), f, { contentType: tipo });
+        await updateDoc(doc(db, 'pedidos', p.id), {
+          justificante: { ruta, nombre: f.name.slice(0, 200), tipo, subido: serverTimestamp() },
+          pago: 'recibido', actualizado: serverTimestamp()
+        });
+        p.justificante = { ruta, nombre: f.name, tipo, subido: new Date() }; p.pago = 'recibido';
+        const nueva = tarjeta(p); card.replaceWith(nueva);
+        nueva.querySelector('.estadoJ').after(el('div', { className: 'aviso verde' }, '✓ Justificante recibido. El club lo revisará y verás aquí cuando el pago esté validado.'));
+      } catch (e) {
+        console.error(e); subir.disabled = false; msg.className = 'err';
+        msg.textContent = 'No se ha podido subir. Inténtalo de nuevo.';
+      }
+    };
+    card.append(el('div', { className: 'subida' }, [file, subir]), msg);
+  }
+  card.append(el('p', { className: 'muted small', textContent: 'Entrega: ' + ENTREGA + '.' }));
+  return card;
+}
+
+async function abrir(ruta) {
+  const w = window.open('', '_blank');
+  try { const url = await getDownloadURL(ref(storage, ruta)); if (w) w.location = url; else location.href = url; }
+  catch (e) { console.error(e); if (w) w.close(); }
+}
+</script>
+</body>
+</html>
