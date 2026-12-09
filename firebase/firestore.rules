@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// Tienda CRC Pozuelo Rugby: zona privada.
+// - Cada familia entra con un enlace mágico enviado a su email y solo ve los pedidos con ese email.
+// - La familia solo puede: subir el justificante (pago -> "recibido") y cambiar la talla hasta la fecha límite.
+// - Los administradores (documento admins/{email}) lo pueden todo, incluido crear reservas.
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function conectado() {
+      return request.auth != null && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+    function miEmail() { return request.auth.token.email.lower(); }
+    function esAdmin() {
+      return conectado() && exists(/databases/$(db)/documents/admins/$(miEmail()));
+    }
+    function tallas() { return ['4','6','8','10','12','14','S','M','L','XL','XXL','3XL']; }
+
+    match /admins/{email} {
+      allow read: if conectado() && (email == miEmail() || esAdmin());
+      allow write: if esAdmin() && email != miEmail();
+    }
+
+    // config/tienda: instrucciones de pago, fecha límite de cambios, avisos.
+    // config/contador: último número de pedido.
+    // config/privado: clave compartida con el servicio de avisos (solo admins).
+    match /config/{id} {
+      allow read: if conectado() && (id == 'tienda' || esAdmin());
+      allow write: if esAdmin();
+    }
+
+    // Operaciones del TPV virtual: solo las escriben las Cloud Functions.
+    match /pagosRedsys/{op} {
+      allow read: if esAdmin();
+      allow write: if false;
+    }
+
+    match /pedidos/{id} {
+      function esSuyo() { return conectado() && resource.data.email == miEmail(); }
+      function soloCambia(campos) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+      }
+      function activo() { return resource.data.estado != 'anulada'; }
+
+      // Subir o sustituir el justificante mientras el pago no esté validado.
+      function subeJustificante() {
+        let j = request.resource.data.justificante;
+        return soloCambia(['justificante', 'pago', 'actualizado'])
+          && activo()
+          && resource.data.pago != 'validado'
+          && request.resource.data.pago == 'recibido'
+          && j.keys().hasOnly(['ruta', 'nombre', 'tipo', 'subido'])
+          && j.ruta is string && j.ruta.matches('justificantes/' + id + '/[^/]+')
+          && j.nombre is string && j.nombre.size() <= 200
+          && j.tipo is string && j.tipo.size() <= 100
+          && j.subido == request.time
+          && request.resource.data.actualizado == request.time;
+      }
+
+      // Solo cambia la talla: mismo producto, cantidad y precio en cada línea.
+      function lineaOk(i) {
+        let antes = resource.data.lineas;
+        let despues = request.resource.data.lineas;
+        return i >= antes.size() || (
+          despues[i].keys().hasOnly(['producto', 'talla', 'cantidad', 'precio', 'importe'])
+          && despues[i].producto == antes[i].producto
+          && despues[i].cantidad == antes[i].cantidad
+          && despues[i].precio == antes[i].precio
+          && despues[i].importe == antes[i].importe
+          && despues[i].talla in tallas()
+        );
+      }
+      function cambiaTalla() {
+        let cfg = get(/databases/$(db)/documents/config/tienda).data;
+        return soloCambia(['lineas', 'actualizado', 'cambiadoPorFamilia'])
+          && activo()
+          && cfg.get('limiteCambios', null) is timestamp
+          && request.time < cfg.limiteCambios
+          && request.resource.data.lineas.size() == resource.data.lineas.size()
+          && resource.data.lineas.size() <= 6
+          && lineaOk(0) && lineaOk(1) && lineaOk(2) && lineaOk(3) && lineaOk(4) && lineaOk(5)
+          && request.resource.data.cambiadoPorFamilia == true
+          && request.resource.data.actualizado == request.time;
+      }
+
+      allow read: if esAdmin() || esSuyo();
+      allow create, delete: if esAdmin();
+      allow update: if esAdmin() || (esSuyo() && (subeJustificante() || cambiaTalla()));
+    }
+  }
+}

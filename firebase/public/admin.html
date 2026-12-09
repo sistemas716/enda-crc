@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel del club · Tienda CRC</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2232%22 fill=%22%230b1f4b%22/%3E%3Ctext x=%2232%22 y=%2245%22 font-size=%2240%22 text-anchor=%22middle%22 font-family=%22Georgia%22 font-style=%22italic%22 font-weight=%22800%22 fill=%22%23f2c200%22%3Er%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/zona.css">
+<script src="js/firebase-config.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap ancho hero">
+    <a href="/"><div class="logo" aria-hidden="true">r</div>
+    <div><h1>Panel del club</h1><p>Tienda CRC Pozuelo Rugby · pedidos y pagos</p></div></a>
+    <div class="sesion" id="sesion"></div>
+  </div>
+</header>
+<main class="wrap ancho">
+  <div class="panel estrecho" id="acceso"></div>
+  <div class="panel estrecho oculto" id="noAdmin">
+    <h2>Sin permiso</h2>
+    <p>El email <b id="noAdminEmail"></b> no es administrador de la tienda.</p>
+    <p class="muted small">Para dar acceso, crea en Firestore el documento <code>admins/&lt;email&gt;</code> o pide a otro administrador que te añada en Ajustes.</p>
+  </div>
+
+  <div id="app" class="oculto">
+    <nav class="tabs" role="tablist">
+      <button type="button" data-tab="pedidos" class="on">Pedidos</button>
+      <button type="button" data-tab="cobros">Cobros</button>
+      <button type="button" data-tab="resumen">Resumen fabricante</button>
+      <button type="button" data-tab="importar">Importar de la hoja</button>
+      <button type="button" data-tab="ajustes">Ajustes</button>
+    </nav>
+
+    <!-- PEDIDOS -->
+    <section data-panel="pedidos">
+      <div class="stats" id="stats"></div>
+      <div class="panel">
+        <div class="filtros">
+          <div class="crece"><label for="fBuscar">Buscar</label><input type="search" id="fBuscar" placeholder="Nombre, email, jugador/a, nº…"></div>
+          <div><label for="fPago">Pago</label><select id="fPago"><option value="">Todos</option><option value="pendiente">Pendiente</option><option value="recibido">Justificante recibido</option><option value="validado">Validado</option></select></div>
+          <div><label for="fEstado">Reserva</label><select id="fEstado"><option value="activas">Activas</option><option value="anulada">Anuladas</option><option value="">Todas</option></select></div>
+          <div><label for="fEntrega">Entrega</label><select id="fEntrega"><option value="">Todas</option><option value="nolisto">Sin preparar</option><option value="listo">Listas</option><option value="entregado">Entregadas</option></select></div>
+          <button type="button" class="btn btn-gold" id="btnNueva">+ Nueva reserva</button>
+        </div>
+        <div class="filtros">
+          <button type="button" class="btn btn-ghost btn-sm" id="btnEmails">Copiar emails de la lista</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnListos">Marcar la lista como «listo»</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnCsv">Descargar la lista (CSV)</button>
+          <label class="mini oculto" id="lblAvisar" style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" id="chkAvisar"> Avisar por email a la familia al validar, marcar listo o entregado</label>
+          <span class="mini" id="nFiltro"></span>
+          <span class="ok" id="msgLista" role="status"></span>
+        </div>
+        <div class="tabla-scroll">
+          <table class="adm">
+            <thead><tr><th>Nº</th><th>Fecha</th><th>Familia</th><th>Jugador/a · categoría</th><th>Prendas</th><th class="num">Total</th><th>Pago</th><th>Justificante</th><th>Entrega</th><th>Acciones</th></tr></thead>
+            <tbody id="filas"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- COBROS -->
+    <section data-panel="cobros" class="oculto">
+      <div class="stats" id="cobStats"></div>
+      <div class="panel">
+        <h2>Cobrado por método</h2>
+        <table class="lineas" id="cobMetodos" style="max-width:620px"></table>
+        <h2 style="margin-top:22px">Pendiente de cobro</h2>
+        <table class="lineas" id="cobPendiente" style="max-width:620px"></table>
+        <h2 style="margin-top:22px">Cobros por día</h2>
+        <table class="lineas" id="cobDias" style="max-width:620px"></table>
+        <p class="mini" id="cobNota"></p>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCsvCobros">Descargar detalle de cobros (CSV)</button>
+      </div>
+    </section>
+
+    <!-- RESUMEN -->
+    <section data-panel="resumen" class="oculto">
+      <div class="panel">
+        <h2>Resumen para el fabricante</h2>
+        <p class="muted">Unidades por talla de todas las reservas activas (no cuenta las anuladas).</p>
+        <table class="lineas" id="tablaResumen" style="max-width:520px"></table>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCsvResumen">Descargar resumen (CSV)</button>
+      </div>
+    </section>
+
+    <!-- IMPORTAR -->
+    <section data-panel="importar" class="oculto">
+      <div class="panel">
+        <h2>Importar reservas desde la Hoja de Google</h2>
+        <ol>
+          <li>Abre la hoja «Tienda CRC – Reservas» y ve a la pestaña <b>Reservas</b>.</li>
+          <li>Menú <b>Archivo → Descargar → Valores separados por comas (.csv)</b>.</li>
+          <li>Elige aquí ese archivo y pulsa <b>Revisar</b>. Antes de guardar verás qué se va a crear y qué se va a actualizar.</li>
+        </ol>
+        <p class="muted small">Puedes importar tantas veces como quieras: las reservas se identifican por su número (CRC-0001…). Al volver a importar se actualizan los datos de contacto, las prendas y si está anulada, pero <b>nunca</b> se toca el pago, el justificante ni las tallas que haya cambiado la familia.</p>
+        <div class="subida"><input type="file" id="csv" accept=".csv,text/csv"><button type="button" class="btn btn-navy" id="btnRevisar">Revisar</button></div>
+        <div id="importRes"></div>
+      </div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section data-panel="ajustes" class="oculto">
+      <form class="panel" id="formAjustes">
+        <h2>Ajustes de la zona privada</h2>
+        <div class="field"><label for="aInstr">Instrucciones de pago (las ven las familias en «Mi pedido»)</label>
+          <textarea id="aInstr" rows="7" placeholder="Ejemplo:&#10;Haz una transferencia de {importe} a la cuenta ES00 0000 0000 0000 0000 0000 (CRC Pozuelo Rugby).&#10;Concepto: {pedido} {nombre}&#10;O por Bizum al 600 000 000 con el mismo concepto."></textarea>
+          <p class="mini">Se sustituyen automáticamente: <code>{importe}</code> el total del pedido, <code>{pedido}</code> el nº de reserva y <code>{nombre}</code> el nombre del jugador/a (o de la familia).</p></div>
+        <div class="grid2">
+          <div class="field"><label for="aLimitePago">Fecha límite de pago (texto)</label><input type="text" id="aLimitePago" placeholder="Ej.: 14 de diciembre"></div>
+          <div class="field"><label for="aLimiteCambios">Las familias pueden cambiar la talla hasta</label><input type="datetime-local" id="aLimiteCambios"><p class="mini">Vacío = no se permiten cambios de talla.</p></div>
+        </div>
+        <div class="field"><label for="aAviso">Aviso general arriba de «Mi pedido» (opcional)</label><input type="text" id="aAviso" maxlength="300"></div>
+        <div class="field"><label for="aListo">Texto cuando un pedido está «listo»</label><input type="text" id="aListo" maxlength="300" placeholder="Puedes recogerlo el 18 y 19 de diciembre en las oficinas del club."></div>
+        <div class="field"><label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text);font-size:15px"><input type="checkbox" id="aTarjeta" style="width:18px;height:18px"> Permitir pagar con tarjeta (TPV virtual de CaixaBank)</label>
+          <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text);font-size:15px;margin-top:6px"><input type="checkbox" id="aBizum" style="width:18px;height:18px"> Permitir pagar con Bizum (por el mismo TPV)</label><p class="mini">Las familias verán el botón «Pagar ahora con tarjeta» en Mi pedido. El pago queda validado solo cuando el banco lo confirma.</p></div>
+        <div class="field"><label for="aUrlAvisos">Servicio de avisos por email (URL de Apps Script que termina en /exec)</label><input type="text" id="aUrlAvisos" placeholder="https://script.google.com/macros/s/…/exec"><p class="mini">Vacío = no se envían emails al cambiar el estado de un pedido.</p></div>
+        <div class="field"><label>Clave para los avisos de pago con tarjeta</label><div class="lin-form"><div><input type="text" id="aClave" readonly placeholder="Sin clave: no se avisa por email de los pagos con tarjeta"></div><button type="button" class="btn btn-ghost btn-sm" id="btnClave">Generar nueva</button></div><p class="mini">Cópiala en el script de avisos (CLAVE_FUNCIONES). Sirve para que Firebase pueda pedir el email de «pago recibido» cuando alguien paga con tarjeta.</p></div>
+        <button type="submit" class="btn btn-gold">Guardar ajustes</button>
+        <p class="ok" id="msgAjustes" role="status"></p>
+      </form>
+      <div class="panel">
+        <h2>Administradores</h2>
+        <ul id="listaAdmins"></ul>
+        <form id="formAdmin" class="lin-form"><div><label for="nuevoAdmin">Añadir administrador (email)</label><input type="email" id="nuevoAdmin"></div><button class="btn btn-navy" type="submit">Añadir</button></form>
+        <p class="err" id="msgAdmin" role="alert"></p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <form class="dlg" id="formPedido" method="dialog" novalidate>
+    <h2 id="dlgTitulo">Nueva reserva</h2>
+    <div class="grid2">
+      <div class="field"><label for="pNombre">Nombre y apellidos *</label><input type="text" id="pNombre" maxlength="120"></div>
+      <div class="field"><label for="pEmail">Email *</label><input type="email" id="pEmail" maxlength="120"></div>
+      <div class="field"><label for="pTel">Teléfono</label><input type="tel" id="pTel" maxlength="30"></div>
+      <div class="field"><label for="pJugador">Jugador/a</label><input type="text" id="pJugador" maxlength="120"></div>
+      <div class="field"><label for="pCategoria">Categoría *</label><select id="pCategoria"></select></div>
+      <div class="field"><label for="pPago">Pago</label><select id="pPago"><option value="pendiente">Pendiente</option><option value="recibido">Justificante recibido</option><option value="validado">Validado</option></select></div>
+    </div>
+    <label>Prendas (Anorak Sugon CRC · 50 €)</label>
+    <div id="pLineas"></div>
+    <button type="button" class="link" id="pMasLinea">+ Añadir otra talla</button>
+    <div class="field" style="margin-top:10px"><label for="pObs">Observaciones</label><textarea id="pObs" rows="2" maxlength="1000"></textarea></div>
+    <div class="field"><label for="pNotas">Notas internas (no las ve la familia)</label><textarea id="pNotas" rows="2" maxlength="1000"></textarea></div>
+    <p class="err" id="pErr" role="alert"></p>
+    <div class="dlg-acc"><button type="button" class="btn btn-ghost" id="pCancelar">Cancelar</button><button type="submit" class="btn btn-gold" id="pGuardar">Guardar</button></div>
+  </form>
+</dialog>
+
+<script type="module">
+import { auth, db, storage, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, chipPago, totalDe, unidadesDe, numeroPedido, PRODUCTO, TALLAS, CATEGORIAS, ESTADO_PAGO } from './js/app.js';
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { ref, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
+
+let usuario, pedidos = [], editando = null, arrancado = false, cargado = false, urlAvisos = '';
+
+iniciarAcceso({
+  caja: $('#acceso'),
+  titulo: 'Panel del club',
+  texto: 'Entra con tu email de administrador. Te enviaremos un enlace para entrar sin contraseña.',
+  onSinSesion: () => { $('#acceso').classList.remove('oculto'); $('#app').classList.add('oculto'); $('#noAdmin').classList.add('oculto'); },
+  onUsuario: async user => {
+    usuario = user;
+    $('#acceso').classList.add('oculto');
+    pintarSesion(user);
+    let ok = false;
+    try { ok = (await getDoc(doc(db, 'admins', user.email.toLowerCase()))).exists(); } catch (e) { console.error(e); }
+    if (!ok) { $('#noAdminEmail').textContent = user.email; $('#noAdmin').classList.remove('oculto'); return; }
+    $('#app').classList.remove('oculto');
+    if (!arrancado) { arrancado = true; arrancar(); }
+  }
+});
+
+// ---------- Pestañas ----------
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('[data-panel]').forEach(p => p.classList.toggle('oculto', p.dataset.panel !== b.dataset.tab));
+  if (b.dataset.tab === 'resumen') pintarResumen();
+  if (b.dataset.tab === 'cobros') pintarCobros();
+  if (b.dataset.tab === 'ajustes') cargarAjustes();
+});
+
+function arrancar() {
+  onSnapshot(collection(db, 'pedidos'), snap => {
+    cargado = true;
+    pedidos = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => String(a.numero || a.id).localeCompare(String(b.numero || b.id), 'es', { numeric: true }));
+    pintarPedidos();
+    if (!$('[data-panel=resumen]').classList.contains('oculto')) pintarResumen();
+    if (!$('[data-panel=cobros]').classList.contains('oculto')) pintarCobros();
+  }, e => { console.error(e); $('#filas').textContent = ''; $('#filas').append(el('tr', {}, el('td', { colSpan: 10, className: 'err', textContent: 'No se han podido cargar los pedidos: ' + e.message }))); });
+  ['#fBuscar', '#fPago', '#fEstado', '#fEntrega'].forEach(s => $(s).oninput = pintarPedidos);
+  onSnapshot(doc(db, 'config', 'tienda'), s => {
+    urlAvisos = (s.exists() && s.data().urlAvisos) || '';
+    $('#lblAvisar').classList.toggle('oculto', !urlAvisos);
+  }, e => console.warn(e));
+  $('#chkAvisar').checked = localStorage.getItem('crcAvisar') !== '0';
+  $('#chkAvisar').onchange = () => localStorage.setItem('crcAvisar', $('#chkAvisar').checked ? '1' : '0');
+}
+
+// ---------- Lista de pedidos ----------
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function filtrados() {
+  const q = norm($('#fBuscar').value), fp = $('#fPago').value, fe = $('#fEstado').value, fn = $('#fEntrega').value;
+  return pedidos.filter(p => {
+    if (fe === 'activas' && p.estado === 'anulada') return false;
+    if (fe === 'anulada' && p.estado !== 'anulada') return false;
+    if (fp && (p.pago || 'pendiente') !== fp) return false;
+    if (fn === 'nolisto' && (p.listo || p.entregado)) return false;
+    if (fn === 'listo' && !(p.listo && !p.entregado)) return false;
+    if (fn === 'entregado' && !p.entregado) return false;
+    if (q && !norm([p.numero, p.nombre, p.email, p.telefono, p.jugador, p.categoria, p.observaciones, p.notas].join(' ')).includes(q)) return false;
+    return true;
+  });
+}
+
+function pintarStats() {
+  const act = pedidos.filter(p => p.estado !== 'anulada');
+  const sum = (arr) => arr.reduce((s, p) => s + (Number(p.total) || 0), 0);
+  const por = k => act.filter(p => (p.pago || 'pendiente') === k);
+  const st = $('#stats'); st.textContent = '';
+  [[act.length, 'reservas activas'], [act.reduce((s, p) => s + unidadesDe(p.lineas), 0), 'anoraks'],
+   [euro(sum(act)), 'importe total'], [euro(sum(por('validado'))), 'cobrado (validado)'],
+   [por('recibido').length, 'justificantes por revisar'], [por('pendiente').length, 'sin pagar']]
+    .forEach(([v, t]) => st.append(el('div', { className: 'stat' }, [el('b', { textContent: v }), el('span', { textContent: t })])));
+}
+
+function pintarPedidos() {
+  pintarStats();
+  const lista = filtrados();
+  $('#nFiltro').textContent = lista.length + ' de ' + pedidos.length + ' reservas';
+  const tb = $('#filas'); tb.textContent = '';
+  if (!lista.length) tb.append(el('tr', {}, el('td', { colSpan: 10, className: 'muted', textContent: pedidos.length ? 'Ninguna reserva coincide con el filtro.' : 'Todavía no hay reservas. Impórtalas desde la hoja o crea una nueva.' })));
+  lista.forEach(p => {
+    const anulada = p.estado === 'anulada';
+    const acc = el('td', { className: 'acc' });
+    const b = (txt, cls, fn, title) => { const x = el('button', { type: 'button', className: 'btn btn-sm ' + cls, textContent: txt, title: title || '' }); x.onclick = () => fn(x); acc.append(x); };
+    if (!anulada) {
+      if (p.pago !== 'validado') b('✓ Validar pago', 'btn-ok', () => cambiar(p, { pago: 'validado', validadoPor: usuario.email, validadoEn: serverTimestamp() }, 'validado'));
+      else b('Quitar validación', 'btn-ghost', () => cambiar(p, { pago: p.justificante ? 'recibido' : 'pendiente', validadoPor: null, validadoEn: null }));
+      b(p.listo ? 'Quitar «listo»' : 'Listo', 'btn-ghost', () => cambiar(p, { listo: !p.listo }, p.listo ? null : 'listo'), 'El pedido está preparado para recoger');
+      b(p.entregado ? 'No entregado' : 'Entregado', 'btn-ghost', () => cambiar(p, { entregado: !p.entregado, listo: p.entregado ? p.listo : true, entregadoPor: p.entregado ? null : usuario.email, entregadoEn: p.entregado ? null : serverTimestamp() }, p.entregado ? null : 'entregado'));
+    }
+    b('Editar', 'btn-ghost', () => abrirEditor(p));
+    b(anulada ? 'Reactivar' : 'Anular', 'btn-err', x => {
+      if (!anulada && x.dataset.ok !== '1') { x.dataset.ok = '1'; x.textContent = '¿Seguro? Pulsa otra vez'; setTimeout(() => { x.dataset.ok = ''; x.textContent = 'Anular'; }, 4000); return; }
+      cambiar(p, { estado: anulada ? 'activa' : 'anulada' });
+    });
+    const just = el('td');
+    if (p.justificante && p.justificante.ruta) {
+      const v = el('button', { type: 'button', className: 'link', textContent: '📎 Ver' }); v.onclick = () => abrir(p.justificante.ruta);
+      just.append(v, el('div', { className: 'mini', textContent: fechaTxt(p.justificante.subido) }));
+    } else just.append(el('span', { className: 'mini', textContent: '—' }));
+    const avisados = Object.keys(p.avisos || {}).map(k => ({ validado: 'pago', listo: 'listo', entregado: 'entregado' }[k] || k));
+    const entrega = el('td', {}, [p.entregado ? el('span', { className: 'chip entregado', textContent: 'Entregado' }) : p.listo ? el('span', { className: 'chip listo', textContent: 'Listo' }) : el('span', { className: 'mini', textContent: 'Pendiente' }),
+      avisados.length ? el('div', { className: 'mini', textContent: '✉ avisado: ' + avisados.join(', ') }) : null]);
+    tb.append(el('tr', { className: anulada ? 'anulada' : '' }, [
+      el('td', {}, [el('b', { textContent: p.numero || p.id }), el('div', { className: 'mini', textContent: p.origen === 'admin' ? 'creada en el panel' : p.origen === 'importado' ? 'de la hoja' : '' })]),
+      el('td', { className: 'mini', textContent: fechaTxt(p.fecha) }),
+      el('td', {}, [el('div', { textContent: p.nombre }), el('div', { className: 'mini', textContent: p.email }), el('div', { className: 'mini', textContent: p.telefono || '' })]),
+      el('td', {}, [el('div', { textContent: p.jugador || '—' }), el('div', { className: 'mini', textContent: p.categoria || '' }),
+        p.observaciones ? el('div', { className: 'mini', textContent: '💬 ' + p.observaciones }) : null, p.notas ? el('div', { className: 'mini', textContent: '📝 ' + p.notas }) : null]),
+      el('td', {}, [(p.lineas || []).map(l => 'T. ' + l.talla + ' × ' + l.cantidad).join(', '), p.cambiadoPorFamilia ? el('div', { className: 'mini', textContent: 'talla cambiada por la familia' }) : null]),
+      el('td', { className: 'num', textContent: euro(p.total) }),
+      el('td', {}, anulada ? el('span', { className: 'chip anulada', textContent: 'Anulada' }) : [chipPago(p.pago), (p.pagadoCon === 'tarjeta' || p.pagadoCon === 'bizum') ? el('div', { className: 'mini', textContent: (p.pagadoCon === 'bizum' ? '📱 Bizum' : '💳 tarjeta') + (p.redsys && p.redsys.autorizacion ? ' · aut. ' + p.redsys.autorizacion : '') + (p.redsys && p.redsys.entorno === 'test' ? ' (PRUEBA)' : '') }) : null]),
+      just, entrega, acc
+    ]));
+  });
+}
+
+async function cambiar(p, datos, tipoAviso) {
+  try { await updateDoc(doc(db, 'pedidos', p.id), { ...datos, actualizado: serverTimestamp() }); }
+  catch (e) { console.error(e); aviso('No se ha podido guardar: ' + e.message, true); return; }
+  if (tipoAviso && quiereAvisar()) {
+    const r = await avisar(p.id, tipoAviso);
+    aviso(r.ok ? '✉ Email enviado a ' + r.enviadoA + '.' : 'Guardado, pero el email no se ha enviado: ' + r.error, !r.ok);
+  }
+}
+const quiereAvisar = () => !!urlAvisos && $('#chkAvisar').checked;
+/** Pide al servicio de avisos (Apps Script) que mande el email y lo apunta en el pedido. */
+async function avisar(id, tipo) {
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const r = await fetch(urlAvisos, { method: 'POST', body: JSON.stringify({ tipo, pedido: id, token, web: location.origin }) });
+    const res = await r.json();
+    if (!res.ok) return { ok: false, error: res.error || 'error desconocido' };
+    await updateDoc(doc(db, 'pedidos', id), { ['avisos.' + tipo]: serverTimestamp() });
+    return res;
+  } catch (e) { console.error(e); return { ok: false, error: 'no se ha podido contactar con el servicio de avisos.' }; }
+}
+function aviso(txt, error) { const m = $('#msgLista'); m.className = error ? 'err' : 'ok'; m.textContent = txt; clearTimeout(aviso.t); aviso.t = setTimeout(() => m.textContent = '', 6000); }
+
+async function abrir(ruta) {
+  const w = window.open('', '_blank');
+  try { const url = await getDownloadURL(ref(storage, ruta)); if (w) w.location = url; else location.href = url; }
+  catch (e) { console.error(e); if (w) w.close(); aviso('No se ha podido abrir el justificante.', true); }
+}
+
+$('#btnEmails').onclick = async () => {
+  const emails = [...new Set(filtrados().map(p => p.email).filter(Boolean))];
+  try { await navigator.clipboard.writeText(emails.join(', ')); aviso(emails.length + ' emails copiados. Pégalos en el campo CCO de tu correo.'); }
+  catch { prompt('Copia los emails:', emails.join(', ')); }
+};
+$('#btnListos').onclick = async x => {
+  const btn = $('#btnListos');
+  const lista = filtrados().filter(p => p.estado !== 'anulada' && !p.listo);
+  if (!lista.length) return aviso('No hay reservas pendientes de marcar en la lista.');
+  if (btn.dataset.ok !== '1') { btn.dataset.ok = '1'; btn.textContent = '¿Marcar ' + lista.length + ' como «listo»? Pulsa otra vez'; setTimeout(() => { btn.dataset.ok = ''; btn.textContent = 'Marcar la lista como «listo»'; }, 5000); return; }
+  btn.dataset.ok = ''; btn.textContent = 'Marcar la lista como «listo»';
+  for (let i = 0; i < lista.length; i += 400) {
+    const batch = writeBatch(db);
+    lista.slice(i, i + 400).forEach(p => batch.update(doc(db, 'pedidos', p.id), { listo: true, actualizado: serverTimestamp() }));
+    await batch.commit();
+  }
+  if (!quiereAvisar()) return aviso(lista.length + ' reservas marcadas como listas. Las familias lo verán en «Mi pedido».');
+  let ok = 0; const fallos = [];
+  for (const [i, p] of lista.entries()) {
+    aviso('Enviando emails… ' + (i + 1) + ' de ' + lista.length);
+    const r = await avisar(p.id, 'listo');
+    if (r.ok) ok++; else fallos.push(p.id + ' (' + r.error + ')');
+  }
+  aviso(lista.length + ' reservas marcadas como listas. Emails enviados: ' + ok + (fallos.length ? '. Sin enviar: ' + fallos.join(', ') : '.'), fallos.length > 0);
+};
+
+// ---------- CSV ----------
+const csvCelda = v => { const s = String(v ?? ''); return /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function descargar(nombre, filas) {
+  const txt = '﻿' + filas.map(f => f.map(csvCelda).join(';')).join('\r\n');
+  const a = el('a', { href: URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })), download: nombre });
+  document.body.append(a); a.click(); a.remove();
+}
+$('#btnCsv').onclick = () => {
+  const filas = [['Nº reserva', 'Fecha', 'Nombre', 'Email', 'Teléfono', 'Jugador/a', 'Categoría', 'Talla', 'Cantidad', 'Importe', 'Total pedido', 'Estado', 'Pago', 'Listo', 'Entregado', 'Observaciones', 'Notas']];
+  filtrados().forEach(p => (p.lineas || []).forEach(l => filas.push([p.numero || p.id, fechaTxt(p.fecha), p.nombre, p.email, p.telefono, p.jugador, p.categoria, l.talla, l.cantidad, String(l.importe).replace('.', ','), String(p.total).replace('.', ','), p.estado === 'anulada' ? 'Anulada' : 'Activa', ESTADO_PAGO[p.pago || 'pendiente'], p.listo ? 'Sí' : '', p.entregado ? 'Sí' : '', p.observaciones, p.notas])));
+  descargar('pedidos-crc.csv', filas);
+};
+
+// ---------- Cobros ----------
+const METODOS = { tarjeta: '💳 Tarjeta', bizum: '📱 Bizum (TPV)', manual: '🏦 Transferencia / Bizum manual' };
+const metodoDe = p => p.pagadoCon === 'tarjeta' || p.pagadoCon === 'bizum' ? p.pagadoCon : 'manual';
+const esPrueba = p => !!(p.redsys && p.redsys.entorno === 'test');
+function datosCobros() {
+  const act = pedidos.filter(p => p.estado !== 'anulada');
+  const pruebas = act.filter(esPrueba);
+  const reales = act.filter(p => !esPrueba(p));
+  const cobrados = reales.filter(p => p.pago === 'validado');
+  const recibidos = reales.filter(p => p.pago === 'recibido');
+  const pendientes = reales.filter(p => (p.pago || 'pendiente') === 'pendiente');
+  return { reales, cobrados, recibidos, pendientes, pruebas, anuladas: pedidos.filter(p => p.estado === 'anulada') };
+}
+function pintarCobros() {
+  const d = datosCobros(); const sum = a => a.reduce((s, p) => s + (Number(p.total) || 0), 0);
+  const total = sum(d.reales), cobrado = sum(d.cobrados);
+  const st = $('#cobStats'); st.textContent = '';
+  [[euro(total), 'total vendido (' + d.reales.length + ' reservas)'], [euro(cobrado), 'cobrado (' + d.cobrados.length + ')'],
+   [euro(total - cobrado), 'pendiente de cobro (' + (d.recibidos.length + d.pendientes.length) + ')'],
+   [total ? Math.round(cobrado / total * 100) + ' %' : '—', 'cobrado sobre el total']]
+    .forEach(([v, t]) => st.append(el('div', { className: 'stat' }, [el('b', { textContent: v }), el('span', { textContent: t })])));
+  const tabla = (t, cab, filas, pie) => { t.textContent = '';
+    t.append(el('thead', {}, el('tr', {}, cab.map((h, i) => el('th', { className: i ? 'num' : '', textContent: h })))));
+    t.append(el('tbody', {}, filas.map(f => el('tr', {}, f.map((v, i) => el('td', { className: i ? 'num' : '', textContent: v }))))));
+    if (pie) t.append(el('tfoot', {}, el('tr', {}, pie.map((v, i) => el('td', { className: i ? 'num' : '', textContent: v }))))); };
+  const porMet = Object.keys(METODOS).map(k => { const a = d.cobrados.filter(p => metodoDe(p) === k); return [METODOS[k], a.length, euro(sum(a))]; });
+  tabla($('#cobMetodos'), ['Método', 'Pedidos', 'Importe'], porMet, ['Total cobrado', d.cobrados.length, euro(cobrado)]);
+  tabla($('#cobPendiente'), ['Situación', 'Pedidos', 'Importe'], [
+    ['Justificante subido, por validar', d.recibidos.length, euro(sum(d.recibidos))],
+    ['Sin pagar', d.pendientes.length, euro(sum(d.pendientes))]
+  ], ['Total pendiente', d.recibidos.length + d.pendientes.length, euro(sum(d.recibidos) + sum(d.pendientes))]);
+  const dias = {};
+  d.cobrados.forEach(p => { const f = aFecha(p.validadoEn); const k = f ? f.toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }) : 'sin fecha';
+    dias[k] = dias[k] || { n: 0, t: 0 }; dias[k].n++; dias[k].t += Number(p.total) || 0; });
+  const fd = Object.keys(dias).sort().map(k => [k === 'sin fecha' ? k : new Date(k + 'T12:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }), dias[k].n, euro(dias[k].t)]);
+  tabla($('#cobDias'), ['Día', 'Pedidos', 'Importe'], fd.length ? fd : [['Todavía no hay cobros', '', '']]);
+  $('#cobNota').textContent = 'No cuenta las ' + d.anuladas.length + ' reservas anuladas' + (d.pruebas.length ? ' ni ' + d.pruebas.length + ' pagadas en el entorno de pruebas del banco' : '') + '. «Transferencia / Bizum manual» son los pagos que validáis a mano en el panel.';
+}
+$('#btnCsvCobros').onclick = () => {
+  const d = datosCobros();
+  const filas = [['Nº reserva', 'Nombre', 'Email', 'Teléfono', 'Jugador/a', 'Total', 'Estado del pago', 'Método', 'Fecha de cobro', 'Validado por', 'Autorización banco', 'Operación banco']];
+  d.reales.forEach(p => filas.push([p.numero || p.id, p.nombre, p.email, p.telefono, p.jugador, String(p.total).replace('.', ','), ESTADO_PAGO[p.pago || 'pendiente'],
+    p.pago === 'validado' ? METODOS[metodoDe(p)].replace(/^\S+ /, '') : '', p.pago === 'validado' ? fechaTxt(p.validadoEn) : '', p.validadoPor || '',
+    (p.redsys && p.redsys.autorizacion) || '', (p.redsys && p.redsys.operacion) || '']));
+  descargar('cobros-crc.csv', filas);
+};
+
+// ---------- Resumen fabricante ----------
+function resumen() {
+  const acc = {}; TALLAS.forEach(t => acc[t] = 0);
+  pedidos.filter(p => p.estado !== 'anulada').forEach(p => (p.lineas || []).forEach(l => acc[l.talla] = (acc[l.talla] || 0) + (Number(l.cantidad) || 0)));
+  return Object.entries(acc).filter(([, n]) => n > 0);
+}
+function pintarResumen() {
+  const t = $('#tablaResumen'); t.textContent = '';
+  const filas = resumen(); const tot = filas.reduce((s, [, n]) => s + n, 0);
+  t.append(el('thead', {}, el('tr', {}, [el('th', { textContent: 'Talla' }), el('th', { className: 'num', textContent: 'Unidades' }), el('th', { className: 'num', textContent: 'Importe' })])));
+  const tb = el('tbody'); filas.forEach(([talla, n]) => tb.append(el('tr', {}, [el('td', { textContent: talla }), el('td', { className: 'num', textContent: n }), el('td', { className: 'num', textContent: euro(n * PRODUCTO.precio) })])));
+  t.append(tb, el('tfoot', {}, el('tr', {}, [el('td', { textContent: 'TOTAL' }), el('td', { className: 'num', textContent: tot }), el('td', { className: 'num', textContent: euro(tot * PRODUCTO.precio) })])));
+}
+$('#btnCsvResumen').onclick = () => { const f = resumen(); descargar('resumen-fabricante-crc.csv', [['Producto', 'Talla', 'Unidades']].concat(f.map(([t, n]) => [PRODUCTO.nombre, t, n]), [['TOTAL', '', f.reduce((s, [, n]) => s + n, 0)]])); };
+
+// ---------- Nueva reserva / editar ----------
+CATEGORIAS.forEach(c => $('#pCategoria').append(el('option', { value: c, textContent: c })));
+$('#pCategoria').prepend(el('option', { value: '', textContent: 'Elige una opción', selected: true }));
+function lineaEditor(l = { talla: '', cantidad: 1 }) {
+  const s = el('select', { ariaLabel: 'Talla' }); s.append(el('option', { value: '', textContent: 'Talla' }));
+  TALLAS.forEach(t => s.append(el('option', { value: t, textContent: t, selected: String(l.talla) === t })));
+  const c = el('input', { type: 'number', min: 1, max: 20, value: l.cantidad, ariaLabel: 'Cantidad' });
+  const q = el('button', { type: 'button', className: 'btn btn-err btn-sm', textContent: 'Quitar' });
+  const fila = el('div', { className: 'lin-form' }, [el('div', {}, s), el('div', {}, c), q]);
+  q.onclick = () => { if ($('#pLineas').children.length > 1) fila.remove(); };
+  return fila;
+}
+$('#pMasLinea').onclick = () => $('#pLineas').append(lineaEditor());
+$('#btnNueva').onclick = () => abrirEditor(null);
+$('#pCancelar').onclick = () => $('#dlg').close();
+
+function abrirEditor(p) {
+  editando = p;
+  $('#dlgTitulo').textContent = p ? 'Editar reserva ' + (p.numero || p.id) : 'Nueva reserva';
+  $('#pNombre').value = p?.nombre || ''; $('#pEmail').value = p?.email || ''; $('#pTel').value = p?.telefono || '';
+  $('#pJugador').value = p?.jugador || ''; $('#pCategoria').value = p?.categoria || ''; $('#pObs').value = p?.observaciones || '';
+  $('#pNotas').value = p?.notas || ''; $('#pPago').value = p?.pago || 'pendiente';
+  if (p?.categoria && !CATEGORIAS.includes(p.categoria)) $('#pCategoria').append(el('option', { value: p.categoria, textContent: p.categoria, selected: true }));
+  $('#pLineas').textContent = '';
+  (p?.lineas?.length ? p.lineas : [undefined]).forEach(l => $('#pLineas').append(lineaEditor(l)));
+  $('#pErr').textContent = ''; $('#pGuardar').disabled = false;
+  $('#dlg').showModal(); $('#pNombre').focus();
+}
+
+$('#formPedido').onsubmit = async e => {
+  e.preventDefault();
+  const err = $('#pErr'); err.textContent = '';
+  const v = id => $('#' + id).value.trim();
+  const email = v('pEmail').toLowerCase();
+  if (!v('pNombre')) return err.textContent = 'Falta el nombre.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err.textContent = 'El email no es válido: lo necesita la familia para entrar en «Mi pedido».';
+  if (!v('pCategoria')) return err.textContent = 'Elige la categoría.';
+  const lineas = [];
+  for (const f of $('#pLineas').children) {
+    const talla = f.querySelector('select').value, cant = parseInt(f.querySelector('input').value, 10);
+    if (!talla) return err.textContent = 'Elige la talla de cada línea.';
+    if (!(cant >= 1 && cant <= 20)) return err.textContent = 'La cantidad debe estar entre 1 y 20.';
+    const ya = lineas.find(l => l.talla === talla);
+    if (ya) { ya.cantidad += cant; ya.importe = ya.cantidad * ya.precio; }
+    else lineas.push({ producto: PRODUCTO.nombre, talla, cantidad: cant, precio: PRODUCTO.precio, importe: cant * PRODUCTO.precio });
+  }
+  // En una edición se conserva el precio de las líneas que ya existían.
+  if (editando) lineas.forEach(l => { const o = (editando.lineas || []).find(x => x.talla === l.talla); if (o && o.precio) { l.precio = o.precio; l.importe = o.precio * l.cantidad; } });
+  const datos = {
+    nombre: v('pNombre'), email, telefono: v('pTel'), jugador: v('pJugador'), categoria: v('pCategoria'),
+    observaciones: v('pObs'), notas: v('pNotas'), pago: $('#pPago').value,
+    lineas, total: totalDe(lineas), actualizado: serverTimestamp()
+  };
+  $('#pGuardar').disabled = true;
+  try {
+    if (editando) {
+      await updateDoc(doc(db, 'pedidos', editando.id), datos);
+      aviso('Reserva ' + (editando.numero || editando.id) + ' guardada.');
+    } else {
+      const numero = await runTransaction(db, async tx => {
+        const cRef = doc(db, 'config', 'contador');
+        const c = await tx.get(cRef);
+        let n = (c.exists() ? Number(c.data().ultimo) : 0) || 0;
+        const maxActual = pedidos.reduce((m, p) => Math.max(m, parseInt(String(p.numero || p.id).replace(/\D/g, ''), 10) || 0), 0);
+        n = Math.max(n, maxActual) + 1;
+        const id = numeroPedido(n);
+        const pRef = doc(db, 'pedidos', id);
+        if ((await tx.get(pRef)).exists()) throw new Error('El número ' + id + ' ya existe. Inténtalo otra vez.');
+        tx.set(cRef, { ultimo: n }, { merge: true });
+        tx.set(pRef, { ...datos, numero: id, fecha: serverTimestamp(), estado: 'activa', listo: false, entregado: false, justificante: null, origen: 'admin', creadoPor: usuario.email });
+        return id;
+      });
+      aviso('Reserva ' + numero + ' creada. Dile a la familia que entre en «Mi pedido» con ' + email + '.');
+    }
+    $('#dlg').close();
+  } catch (e2) { console.error(e2); err.textContent = 'No se ha podido guardar: ' + e2.message; $('#pGuardar').disabled = false; }
+};
+
+// ---------- Importar CSV de la hoja ----------
+function parseCSV(txt) {
+  txt = txt.replace(/^﻿/, '');
+  const sep = (txt.split('\n')[0].match(/;/g) || []).length > (txt.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+  const filas = []; let fila = [], campo = '', comillas = false;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (comillas) {
+      if (c === '"') { if (txt[i + 1] === '"') { campo += '"'; i++; } else comillas = false; }
+      else campo += c;
+    } else if (c === '"') comillas = true;
+    else if (c === sep) { fila.push(campo); campo = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; fila.push(campo); filas.push(fila); fila = []; campo = ''; }
+    else campo += c;
+  }
+  if (campo || fila.length) { fila.push(campo); filas.push(fila); }
+  return filas.filter(f => f.some(x => x.trim()));
+}
+const num = v => { const s = String(v ?? '').replace(/[€\s]/g, ''); return Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s) || 0; };
+function parseFecha(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  const d = new Date(s); return isNaN(d) ? null : d;
+}
+
+let preparado = null;
+$('#btnRevisar').onclick = async () => {
+  const out = $('#importRes'); out.textContent = '';
+  const f = $('#csv').files[0];
+  if (!f) return out.append(el('p', { className: 'err', textContent: 'Elige primero el archivo CSV.' }));
+  if (!cargado) return out.append(el('p', { className: 'err', textContent: 'Espera a que carguen los pedidos y vuelve a pulsar Revisar.' }));
+  const filas = parseCSV(await f.text());
+  const cab = (filas.shift() || []).map(h => norm(h).trim());
+  const col = (...nombres) => cab.findIndex(h => nombres.some(n => h === n || h.startsWith(n)));
+  const C = { num: col('no reserva', 'nº reserva', 'n reserva'), fecha: col('fecha'), nombre: col('nombre'), email: col('email'), tel: col('telefono'), jug: col('jugador'),
+    cat: col('categoria'), prod: col('producto'), talla: col('talla'), cant: col('cantidad'), obs: col('observaciones'), estado: col('estado'), precio: col('precio'), importe: col('importe') };
+  if (C.num < 0) C.num = 0;
+  const faltan = ['email', 'talla', 'cant'].filter(k => C[k] < 0);
+  if (faltan.length) return out.append(el('p', { className: 'err', textContent: 'El archivo no parece la pestaña «Reservas»: faltan columnas (' + faltan.join(', ') + ').' }));
+  const g = new Map(); const avisos = [];
+  filas.forEach((r, i) => {
+    const id = String(r[C.num] || '').trim().replace(/^'/, '');
+    if (!/^CRC-\d+$/i.test(id)) { avisos.push('Fila ' + (i + 2) + ': nº de reserva no válido («' + id + '»), se ignora.'); return; }
+    const k = id.toUpperCase();
+    const talla = String(r[C.talla] || '').trim().replace(/^'/, '').toUpperCase();
+    const cantidad = parseInt(r[C.cant], 10) || 0;
+    const precio = C.precio >= 0 ? num(r[C.precio]) : PRODUCTO.precio;
+    const importe = C.importe >= 0 ? num(r[C.importe]) : precio * cantidad;
+    if (!TALLAS.includes(talla)) avisos.push(k + ': talla «' + talla + '» no reconocida.');
+    const e = g.get(k) || {
+      numero: k, fecha: parseFecha(r[C.fecha]), nombre: String(r[C.nombre] || '').trim(), email: String(r[C.email] || '').trim().toLowerCase(),
+      telefono: String(r[C.tel] || '').trim().replace(/^'/, ''), jugador: String(r[C.jug] || '').trim(), categoria: String(r[C.cat] || '').trim(),
+      observaciones: String(r[C.obs] || '').trim(), anulada: true, lineas: []
+    };
+    const anulada = norm(r[C.estado]).includes('anulad');
+    if (!anulada) { e.anulada = false; e.lineas.push({ producto: String(r[C.prod] || PRODUCTO.nombre).trim(), talla, cantidad, precio, importe }); }
+    else if (!e.lineasAnuladas) { e.lineasAnuladas = []; }
+    if (anulada) e.lineasAnuladas.push({ producto: String(r[C.prod] || PRODUCTO.nombre).trim(), talla, cantidad, precio, importe });
+    g.set(k, e);
+  });
+  const existentes = new Map(pedidos.map(p => [p.id, p]));
+  const nuevos = [], actualizar = [], iguales = [];
+  for (const e of g.values()) {
+    if (e.anulada) e.lineas = e.lineasAnuladas || [];
+    delete e.lineasAnuladas;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.email)) avisos.push(e.numero + ': email no válido («' + e.email + '»). Se importa igualmente, pero la familia no podrá entrar hasta que lo corrijas.');
+    const ex = existentes.get(e.numero);
+    if (ex && ex.origen === 'admin') { avisos.push(e.numero + ': ya existe una reserva con ese número creada en el panel (' + ex.nombre + '). No se importa la de la hoja (' + e.nombre + '); créala a mano con «Nueva reserva».'); continue; }
+    if (!ex) nuevos.push(e);
+    else {
+      const cambios = [];
+      ['nombre', 'email', 'telefono', 'jugador', 'categoria', 'observaciones'].forEach(c => { if ((ex[c] || '') !== e[c]) cambios.push(c); });
+      if ((ex.estado === 'anulada') !== e.anulada) cambios.push(e.anulada ? 'anulada' : 'reactivada');
+      const lin = l => (l || []).map(x => x.talla + 'x' + x.cantidad + '@' + x.precio).sort().join('|');
+      if (!ex.cambiadoPorFamilia && lin(ex.lineas) !== lin(e.lineas)) cambios.push('prendas');
+      (cambios.length ? actualizar : iguales).push({ e, ex, cambios });
+    }
+  }
+  preparado = { nuevos, actualizar, maxN: Math.max(0, ...[...g.keys()].map(k => parseInt(k.replace(/\D/g, ''), 10) || 0)) };
+  const lista = (titulo, items) => items.length ? el('details', { open: items.length <= 15 }, [el('summary', { textContent: titulo + ' (' + items.length + ')' }), el('ul', {}, items.map(t => el('li', { textContent: t })))]) : null;
+  out.append(...[
+    el('h3', { textContent: 'Resultado de la revisión' }),
+    el('p', {}, [el('b', { textContent: g.size }), ' reservas en el archivo: ', el('b', { textContent: nuevos.length }), ' nuevas, ', el('b', { textContent: actualizar.length }), ' con cambios y ', el('b', { textContent: iguales.length }), ' sin cambios.']),
+    lista('Nuevas', nuevos.map(e => e.numero + ' · ' + e.nombre + ' · ' + e.lineas.map(l => 'T.' + l.talla + '×' + l.cantidad).join(', ') + (e.anulada ? ' (anulada)' : ''))),
+    lista('Con cambios', actualizar.map(({ e, cambios }) => e.numero + ' · ' + e.nombre + ': ' + cambios.join(', '))),
+    lista('Avisos', avisos)
+  ].filter(Boolean));
+  if (nuevos.length || actualizar.length) {
+    const go = el('button', { type: 'button', className: 'btn btn-gold', textContent: 'Importar ' + (nuevos.length + actualizar.length) + ' reservas' });
+    go.onclick = () => importar(go);
+    out.append(go);
+  } else out.append(el('p', { className: 'ok', textContent: 'Todo está ya al día. No hay nada que importar.' }));
+};
+
+async function importar(btn) {
+  btn.disabled = true; btn.textContent = 'Importando…';
+  const { nuevos, actualizar, maxN } = preparado;
+  const ops = [];
+  nuevos.forEach(e => ops.push(b => b.set(doc(db, 'pedidos', e.numero), {
+    numero: e.numero, fecha: e.fecha ? Timestamp.fromDate(e.fecha) : serverTimestamp(), nombre: e.nombre, email: e.email, telefono: e.telefono,
+    jugador: e.jugador, categoria: e.categoria, observaciones: e.observaciones, lineas: e.lineas, total: totalDe(e.lineas),
+    estado: e.anulada ? 'anulada' : 'activa', pago: 'pendiente', justificante: null, listo: false, entregado: false,
+    origen: 'importado', importado: serverTimestamp(), actualizado: serverTimestamp()
+  })));
+  actualizar.forEach(({ e, ex }) => {
+    const d = { nombre: e.nombre, email: e.email, telefono: e.telefono, jugador: e.jugador, categoria: e.categoria, observaciones: e.observaciones,
+      estado: e.anulada ? 'anulada' : 'activa', importado: serverTimestamp(), actualizado: serverTimestamp() };
+    if (!ex.cambiadoPorFamilia) { d.lineas = e.lineas; d.total = totalDe(e.lineas); }
+    ops.push(b => b.update(doc(db, 'pedidos', e.numero), d));
+  });
+  try {
+    for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(db); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
+    await runTransaction(db, async tx => {
+      const cRef = doc(db, 'config', 'contador'); const c = await tx.get(cRef);
+      const actual = c.exists() ? Number(c.data().ultimo) || 0 : 0;
+      if (maxN > actual) tx.set(cRef, { ultimo: maxN }, { merge: true });
+    });
+    $('#importRes').append(el('p', { className: 'ok', textContent: '✓ Importadas ' + ops.length + ' reservas. Ya aparecen en la pestaña Pedidos.' }));
+    btn.remove(); preparado = null; $('#csv').value = '';
+  } catch (e) { console.error(e); btn.disabled = false; btn.textContent = 'Reintentar'; $('#importRes').append(el('p', { className: 'err', textContent: 'Error al importar: ' + e.message })); }
+}
+
+// ---------- Ajustes ----------
+const aLocal = d => { if (!d) return ''; const x = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return x.toISOString().slice(0, 16); };
+async function cargarAjustes() {
+  const form = $('#formAjustes'); form.inert = true; form.style.opacity = .6;
+  try {
+    const s = await getDoc(doc(db, 'config', 'tienda')); const c = s.exists() ? s.data() : {};
+    $('#aInstr').value = c.instruccionesPago || ''; $('#aLimitePago').value = c.limitePago || '';
+    $('#aLimiteCambios').value = aLocal(aFecha(c.limiteCambios)); $('#aAviso').value = c.avisoGeneral || ''; $('#aListo').value = c.avisoListo || ''; $('#aUrlAvisos').value = c.urlAvisos || ''; $('#aTarjeta').checked = !!c.pagoTarjeta; $('#aBizum').checked = !!c.pagoBizum;
+    try { const pv = await getDoc(doc(db, 'config', 'privado')); $('#aClave').value = (pv.exists() && pv.data().claveAvisos) || ''; } catch (e) { console.warn(e); }
+  } catch (e) { console.error(e); }
+  form.inert = false; form.style.opacity = '';
+  pintarAdmins();
+}
+$('#formAjustes').onsubmit = async e => {
+  e.preventDefault();
+  const m = $('#msgAjustes'); m.className = 'ok'; m.textContent = 'Guardando…';
+  const lc = $('#aLimiteCambios').value;
+  const ua = $('#aUrlAvisos').value.trim();
+  if (ua && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(ua)) { m.className = 'err'; m.textContent = 'La URL de avisos debe ser la de Apps Script y terminar en /exec.'; return; }
+  try {
+    await setDoc(doc(db, 'config', 'tienda'), {
+      instruccionesPago: $('#aInstr').value.trim(), limitePago: $('#aLimitePago').value.trim(),
+      limiteCambios: lc ? Timestamp.fromDate(new Date(lc)) : null,
+      avisoGeneral: $('#aAviso').value.trim(), avisoListo: $('#aListo').value.trim(), actualizado: serverTimestamp(), pagoTarjeta: $('#aTarjeta').checked, pagoBizum: $('#aBizum').checked,
+      urlAvisos: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test($('#aUrlAvisos').value.trim()) ? $('#aUrlAvisos').value.trim() : ''
+    }, { merge: true });
+    m.textContent = '✓ Ajustes guardados.';
+  } catch (e2) { console.error(e2); m.className = 'err'; m.textContent = 'No se han podido guardar: ' + e2.message; }
+};
+$('#btnClave').onclick = async () => {
+  const b = new Uint8Array(24); crypto.getRandomValues(b);
+  const clave = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+  try { await setDoc(doc(db, 'config', 'privado'), { claveAvisos: clave }, { merge: true }); $('#aClave').value = clave; $('#aClave').select(); }
+  catch (e) { $('#msgAjustes').className = 'err'; $('#msgAjustes').textContent = 'No se ha podido guardar la clave: ' + e.message; }
+};
+async function pintarAdmins() {
+  const ul = $('#listaAdmins'); ul.textContent = '';
+  try {
+    const s = await getDocs(collection(db, 'admins'));
+    s.docs.forEach(d => {
+      const li = el('li', { textContent: d.id + ' ' });
+      if (d.id !== usuario.email.toLowerCase()) { const q = el('button', { type: 'button', className: 'link', textContent: 'quitar' }); q.onclick = async () => { await deleteDoc(doc(db, 'admins', d.id)); pintarAdmins(); }; li.append(q); }
+      ul.append(li);
+    });
+  } catch (e) { console.error(e); }
+}
+$('#formAdmin').onsubmit = async e => {
+  e.preventDefault();
+  const email = $('#nuevoAdmin').value.trim().toLowerCase(); const m = $('#msgAdmin'); m.textContent = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return m.textContent = 'Email no válido.';
+  try { await setDoc(doc(db, 'admins', email), { añadidoPor: usuario.email, fecha: serverTimestamp() }); $('#nuevoAdmin').value = ''; pintarAdmins(); }
+  catch (e2) { m.textContent = 'No se ha podido añadir: ' + e2.message; }
+};
+</script>
+</body>
+</html>

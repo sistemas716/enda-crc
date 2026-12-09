@@ -1,0 +1,31 @@
+# Publica la carpeta firebase/ (web, reglas de Firestore y de Storage) en Firebase
+# cada vez que cambia en la rama main. Necesita en GitHub → Settings → Secrets and variables → Actions:
+#   - Variable FIREBASE_PROJECT_ID: el ID del proyecto de Firebase.
+#   - Secreto FIREBASE_SERVICE_ACCOUNT: el JSON de una cuenta de servicio con el rol "Administrador de Firebase".
+# Mientras no exista la variable, el trabajo no se ejecuta.
+name: Publicar en Firebase
+on:
+  push:
+    branches: [main]
+    paths: ['firebase/**', '.github/workflows/firebase.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firebase
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Credenciales
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Publicar
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx -y firebase-tools@15 deploy --only hosting,firestore,storage --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
