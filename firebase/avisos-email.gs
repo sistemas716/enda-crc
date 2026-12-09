@@ -83,10 +83,31 @@ function enviarAviso(d) {
 /** Aviso de pago con tarjeta, enviado por las Cloud Functions de Firebase con la clave compartida. */
 function avisoDesdeFunciones(d) {
   if (!CONFIG.CLAVE_FUNCIONES || String(d.clave) !== CONFIG.CLAVE_FUNCIONES) throw new Error('Clave no válida.');
+  if (d.tipo === 'codigo') return enviarCodigo(d.datos || {});
   if (d.tipo !== 'validado') throw new Error('Tipo de aviso no válido.');
   const p = d.datos || {};
   if (!/^CRC-\d{1,6}$/.test(String(p.numero || ''))) throw new Error('Número de pedido no válido.');
   return mandar('validado', p.numero, p, {}, d.web, d.metodo === 'bizum' ? ' por Bizum' : ' con tarjeta');
+}
+
+/** Código de 6 cifras para entrar en Mi pedido o en el panel. */
+function enviarCodigo(d) {
+  const email = String(d.email || '');
+  const codigo = String(d.codigo || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email no válido.');
+  if (!/^\d{6}$/.test(codigo)) throw new Error('Código no válido.');
+  const html =
+    '<div style="font-family:Arial,sans-serif;color:#14213d;max-width:520px">' +
+    '<div style="background:#0b1f4b;color:#fff;padding:16px 20px;border-bottom:4px solid #f2c200"><b style="font-size:18px">' + CONFIG.CLUB_NOMBRE + '</b><br>Tienda del club</div>' +
+    '<div style="padding:20px"><p>Tu código para entrar en la tienda es:</p>' +
+    '<p style="font-size:34px;font-weight:bold;letter-spacing:8px;color:#0b1f4b;margin:10px 0">' + codigo + '</p>' +
+    '<p>Escríbelo en la página donde lo pediste. Caduca en 15 minutos.</p>' +
+    '<p style="color:#5b6478;font-size:13px">Si no lo has pedido tú, ignora este email.</p></div></div>';
+  const opts = { name: CONFIG.CLUB_NOMBRE, htmlBody: html };
+  if (/@/.test(CONFIG.RESPONDER_A)) opts.replyTo = CONFIG.RESPONDER_A;
+  MailApp.sendEmail(email, codigo + ' es tu código de acceso – Tienda ' + CONFIG.CLUB_NOMBRE,
+    'Tu código para entrar en la tienda es: ' + codigo + '\n\nEscríbelo en la página donde lo pediste. Caduca en 15 minutos.\nSi no lo has pedido tú, ignora este email.\n\n' + CONFIG.CLUB_NOMBRE, opts);
+  return { enviadoA: email };
 }
 
 function mandar(tipo, id, p, cfg, webPedida, como) {

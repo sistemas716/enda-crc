@@ -73,3 +73,10 @@ Cómo está montado:
 
 ### Bizum
 Comercia ya ha activado Bizum en el terminal (tarda 24/48 h en estar operativo). Como es un terminal Cyberpac, Mi pedido muestra un botón **«Pagar con Bizum»** aparte, que manda directamente a Bizum en la misma pasarela. Se activa en el panel → **Ajustes** → «Permitir pagar con Bizum». Para probar en test: teléfono 700 000 000 e importe máximo 10 € (crea una reserva de prueba de 1 anorak y edita el precio o usa un pedido pequeño).
+
+## Acceso con código de 6 cifras
+Para entrar en Mi pedido o en el panel, la web envía un **código de 6 cifras** al email y la persona lo escribe en la página. Sustituye al enlace, que los filtros de Outlook y Hotmail gastaban al revisarlo. El código caduca a los 15 minutos, admite 5 intentos y solo se envía a emails con alguna reserva o de un administrador.
+
+El email con el código lo envía el **script de avisos**, con la clave de Ajustes. Si el script no está instalado o falla, la web vuelve a mandar el enlace como antes.
+
+Si ya tenías el script instalado, para actualizarlo: pega el nuevo `avisos-email.gs` (conservando tu `CLAVE_FUNCIONES`) → Guardar → **Implementar → Gestionar implementaciones → ✏️ Editar → Versión: Nueva versión → Implementar**. Así la URL `/exec` no cambia.

@@ -163,7 +163,7 @@ let usuario, pedidos = [], editando = null, arrancado = false, cargado = false, 
 iniciarAcceso({
   caja: $('#acceso'),
   titulo: 'Panel del club',
-  texto: 'Entra con tu email de administrador. Te enviaremos un enlace para entrar sin contraseña.',
+  texto: 'Entra con tu email de administrador. Te enviaremos un código para entrar sin contraseña.',
   onSinSesion: () => { $('#acceso').classList.remove('oculto'); $('#app').classList.add('oculto'); $('#noAdmin').classList.add('oculto'); },
   onUsuario: async user => {
     usuario = user;

@@ -22,6 +22,8 @@ export const db = getFirestore(app);
 export const storage = getStorage(app);
 export const functions = getFunctions(app, 'europe-west1');
 export const llamar = nombre => httpsCallable(functions, nombre);
+/** Mensaje de error de una función, sin el código de estado que añade el SDK. */
+export const mensajeError = e => String((e && e.message) || '').replace(/\s*\[\d+\]$/, '');
 if (EMULADOR) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
@@ -121,7 +123,7 @@ export function iniciarAcceso({ caja, onUsuario, onSinSesion, titulo, texto }) {
     caja.textContent = '';
     const inp = el('input', { type: 'email', id: 'emailAcceso', autocomplete: 'email', required: true, value: localStorage.getItem(CLAVE_EMAIL) || '' });
     const err = el('p', { className: 'err', role: 'alert', textContent: msgError });
-    const btn = el('button', { type: 'submit', className: 'btn btn-gold btn-full', textContent: 'Enviarme el enlace' });
+    const btn = el('button', { type: 'submit', className: 'btn btn-gold btn-full', textContent: 'Enviarme un código' });
     const f = el('form', { noValidate: true }, [
       el('h2', { textContent: titulo }),
       el('p', { className: 'muted', textContent: texto }),
@@ -133,9 +135,17 @@ export function iniciarAcceso({ caja, onUsuario, onSinSesion, titulo, texto }) {
       const email = inp.value.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err.textContent = 'Revisa el email.';
       btn.disabled = true; btn.textContent = 'Enviando…'; err.textContent = '';
+      localStorage.setItem(CLAVE_EMAIL, email);
+      try {
+        const { data } = await llamar('pedirCodigo')({ email });
+        if (data && data.ok) return pintarCodigo(email);
+      } catch (e2) {
+        console.error(e2);
+        if (e2 && /resource-exhausted|invalid-argument/.test(e2.code || '')) { btn.disabled = false; btn.textContent = 'Enviarme un código'; return err.textContent = mensajeError(e2); }
+      }
+      // Sin servicio de códigos: enlace de acceso como antes.
       try {
         await sendSignInLinkToEmail(auth, email, { url: location.origin + location.pathname, handleCodeInApp: true });
-        localStorage.setItem(CLAVE_EMAIL, email);
         caja.textContent = '';
         caja.append(el('div', { className: 'done' }, [
           el('div', { className: 'tick', textContent: '✉' }),
@@ -144,13 +154,56 @@ export function iniciarAcceso({ caja, onUsuario, onSinSesion, titulo, texto }) {
           el('p', { className: 'muted small', textContent: 'Si no llega en unos minutos, mira en la carpeta de spam o promociones. El enlace caduca en unas horas.' }),
           Object.assign(el('button', { type: 'button', className: 'link', textContent: 'Usar otro email' }), { onclick: () => pintarFormulario() })
         ]));
-      } catch (e2) {
-        console.error(e2);
-        btn.disabled = false; btn.textContent = 'Enviarme el enlace';
-        err.textContent = errorAuth(e2);
+      } catch (e3) {
+        console.error(e3);
+        btn.disabled = false; btn.textContent = 'Enviarme un código';
+        err.textContent = errorAuth(e3);
       }
     };
     caja.append(f);
+  }
+
+  function pintarCodigo(email, aviso = '') {
+    caja.textContent = '';
+    const inp = el('input', { type: 'text', id: 'codigoAcceso', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, required: true,
+      style: 'font-size:28px;letter-spacing:8px;text-align:center;font-weight:700' });
+    const err = el('p', { className: 'err', role: 'alert' });
+    const ok = el('p', { className: 'ok', role: 'status', textContent: aviso });
+    const btn = el('button', { type: 'submit', className: 'btn btn-gold btn-full', textContent: 'Entrar' });
+    const reenviar = el('button', { type: 'button', className: 'link', textContent: 'Enviarme otro código' });
+    const otro = el('button', { type: 'button', className: 'link', textContent: 'Usar otro email' });
+    otro.onclick = () => pintarFormulario();
+    reenviar.onclick = async () => {
+      reenviar.disabled = true; err.textContent = ''; ok.textContent = 'Enviando…';
+      try { await llamar('pedirCodigo')({ email }); ok.textContent = 'Te hemos enviado un código nuevo. Usa el último que te llegue.'; }
+      catch (e) { ok.textContent = ''; err.textContent = mensajeError(e) || 'No se ha podido enviar.'; }
+      setTimeout(() => reenviar.disabled = false, 30000);
+    };
+    const f = el('form', { noValidate: true }, [
+      el('h2', { textContent: 'Escribe el código' }),
+      el('p', {}, ['Si ', el('b', { textContent: email }), ' tiene alguna reserva, te hemos enviado un email con un código de 6 cifras. Escríbelo aquí.']),
+      el('div', { className: 'field' }, [el('label', { htmlFor: 'codigoAcceso', textContent: 'Código' }), inp]),
+      btn, err, ok,
+      el('p', { className: 'muted small', textContent: 'Tarda hasta un par de minutos. Si no llega, mira en spam o correo no deseado. Caduca en 15 minutos.' }),
+      el('p', { className: 'small' }, [reenviar, ' · ', otro])
+    ]);
+    inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); if (inp.value.length === 6) f.requestSubmit(); };
+    f.onsubmit = async e => {
+      e.preventDefault();
+      if (inp.value.length !== 6 || btn.disabled) return err.textContent = inp.value.length === 6 ? '' : 'El código tiene 6 cifras.';
+      btn.disabled = true; btn.textContent = 'Comprobando…'; err.textContent = ''; ok.textContent = '';
+      try {
+        const { data } = await llamar('verificarCodigo')({ email, codigo: inp.value, origen: location.origin, ruta: location.pathname });
+        completando = true;
+        await signInWithEmailLink(auth, email, data.enlace);
+      } catch (e2) {
+        console.error(e2); completando = false;
+        btn.disabled = false; btn.textContent = 'Entrar';
+        err.textContent = (e2 && e2.code && e2.code.startsWith('functions/') && !/internal/.test(e2.code)) ? mensajeError(e2) : 'No se ha podido entrar. Inténtalo de nuevo.';
+        inp.select();
+      }
+    };
+    caja.append(f); inp.focus();
   }
 
   if (isSignInWithEmailLink(auth, location.href)) {
