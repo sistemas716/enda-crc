@@ -234,7 +234,7 @@ function tarjeta(p) {
         nueva.querySelector('.estadoJ').after(el('div', { className: 'aviso verde' }, '✓ Justificante recibido. El club lo revisará y verás aquí cuando el pago esté validado.'));
       } catch (e) {
         console.error(e); subir.disabled = false; msg.className = 'err';
-        msg.textContent = 'No se ha podido subir. Inténtalo de nuevo.';
+        msg.textContent = 'No se ha podido subir. Inténtalo de nuevo o manda el justificante al club por WhatsApp o email.' + (e && e.code ? ' (' + e.code + ')' : '');
       }
     };
     card.append(el('div', { className: 'subida' }, [file, subir]), msg);
