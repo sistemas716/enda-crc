@@ -77,7 +77,7 @@
       </div>
       <div class="panel">
         <h2>Recordar el pago por WhatsApp o email</h2>
-        <p class="mini">Familias con la reserva <b>sin pagar</b> (no salen las que ya han subido justificante). El botón <b>WhatsApp</b> abre WhatsApp y el botón <b>Email</b> abre tu programa de correo, los dos con el mensaje ya escrito para esa familia; tú solo pulsas enviar. Puedes cambiar el texto: {nombre}, {jugador}, {pedido} e {importe} se rellenan solos.</p>
+        <p class="mini">Familias con la reserva <b>sin pagar</b> (no salen las que ya han subido justificante). El botón <b>WhatsApp</b> abre WhatsApp y el botón <b>Email</b> abre Outlook en el navegador (con la cuenta del club en la que tengas la sesión abierta), los dos con el mensaje ya escrito para esa familia; tú solo pulsas enviar. Puedes cambiar el texto: {nombre}, {jugador}, {pedido} e {importe} se rellenan solos.</p>
         <label for="waTexto" class="mini">Mensaje</label>
         <textarea id="waTexto" rows="6"></textarea>
         <p class="mini"><button type="button" class="btn btn-ghost btn-sm" id="waRestaurar">Volver al texto original</button> <label><input type="checkbox" id="waOcultar" checked> Ocultar los que ya he avisado</label></p>
@@ -435,7 +435,7 @@ function pintarWhatsapp() {
     } else acc.append(el('span', { className: 'mini', textContent: 'Teléfono no válido ' }));
     if (p.email) {
       const m = el('a', { className: 'btn btn-ghost btn-sm', textContent: avisadoEmail(p) ? 'Email otra vez' : 'Email', style: 'margin-left:6px',
-        href: 'mailto:' + encodeURIComponent(p.email) + '?subject=' + encodeURIComponent('Pago pendiente de tu reserva ' + (p.numero || p.id) + ' – CRC Pozuelo Rugby') + '&body=' + encodeURIComponent(textoWa(p)) });
+        href: 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(p.email) + '&subject=' + encodeURIComponent('Pago pendiente de tu reserva ' + (p.numero || p.id) + ' – CRC Pozuelo Rugby') + '&body=' + encodeURIComponent(textoWa(p)), target: '_blank', rel: 'noopener' });
       m.onclick = () => { updateDoc(doc(db, 'pedidos', p.id), { 'avisos.recordatorioEmail': serverTimestamp() }).catch(e => console.error(e)); };
       acc.append(m);
     }
