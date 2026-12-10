@@ -168,10 +168,11 @@ export const pedirCodigo = onCall(async req => {
   const url = pub.exists && pub.data().urlAvisos, clave = priv.exists && priv.data().claveAvisos;
   if (!url || !clave) return { ok: false, motivo: 'sin-correo' };
 
-  // Solo se envía a emails con alguna reserva o de un administrador (no se dice cuál es el caso).
+  // Solo se envía a emails con alguna reserva o de un administrador. Si no hay ninguna, se dice
+  // claramente: muchas familias escriben un email distinto del que usaron al reservar.
   const conocido = (await db.doc('admins/' + email).get()).exists ||
     !(await db.collection('pedidos').where('email', '==', email).limit(1).get()).empty;
-  if (!conocido) { logger.info('Código pedido para un email sin reservas'); return { ok: true }; }
+  if (!conocido) { logger.info('Código pedido para un email sin reservas', { dominio: email.split('@')[1] }); return { ok: false, motivo: 'sin-reserva' }; }
 
   const ref = db.doc('codigosAcceso/' + sha(email));
   const ahora = Date.now();

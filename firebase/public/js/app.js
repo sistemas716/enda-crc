@@ -139,6 +139,10 @@ export function iniciarAcceso({ caja, onUsuario, onSinSesion, titulo, texto }) {
       try {
         const { data } = await llamar('pedirCodigo')({ email });
         if (data && data.ok) return pintarCodigo(email);
+        if (data && data.motivo === 'sin-reserva') {
+          btn.disabled = false; btn.textContent = 'Enviarme un código';
+          return err.textContent = 'No encontramos ninguna reserva con ' + email + '. Escribe el mismo email que pusiste al hacer la reserva (míralo en el email de confirmación que te llegó).';
+        }
       } catch (e2) {
         console.error(e2);
         if (e2 && /resource-exhausted|invalid-argument/.test(e2.code || '')) { btn.disabled = false; btn.textContent = 'Enviarme un código'; return err.textContent = mensajeError(e2); }
@@ -181,10 +185,10 @@ export function iniciarAcceso({ caja, onUsuario, onSinSesion, titulo, texto }) {
     };
     const f = el('form', { noValidate: true }, [
       el('h2', { textContent: 'Escribe el código' }),
-      el('p', {}, ['Si ', el('b', { textContent: email }), ' tiene alguna reserva, te hemos enviado un email con un código de 6 cifras. Escríbelo aquí.']),
+      el('p', {}, ['Te hemos enviado un email a ', el('b', { textContent: email }), ' con un código de 6 cifras. Escríbelo aquí.']),
       el('div', { className: 'field' }, [el('label', { htmlFor: 'codigoAcceso', textContent: 'Código' }), inp]),
       btn, err, ok,
-      el('p', { className: 'muted small', textContent: 'Tarda hasta un par de minutos. Si no llega, mira en spam o correo no deseado. Caduca en 15 minutos.' }),
+      el('p', { className: 'muted small', textContent: 'Tarda hasta un par de minutos. Si no llega, mira en spam, correo no deseado o, en Gmail, en la pestaña Promociones. Caduca en 15 minutos.' }),
       el('p', { className: 'small' }, [reenviar, ' · ', otro])
     ]);
     inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); if (inp.value.length === 6) f.requestSubmit(); };

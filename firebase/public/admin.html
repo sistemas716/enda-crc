@@ -76,8 +76,8 @@
         <button type="button" class="btn btn-ghost btn-sm" id="btnCsvCobros">Descargar detalle de cobros (CSV)</button>
       </div>
       <div class="panel">
-        <h2>Recordar el pago por WhatsApp</h2>
-        <p class="mini">Familias con la reserva <b>sin pagar</b> (no salen las que ya han subido justificante). Cada botón abre WhatsApp con el mensaje ya escrito para esa familia; tú solo pulsas enviar. Puedes cambiar el texto: {nombre}, {jugador}, {pedido} e {importe} se rellenan solos.</p>
+        <h2>Recordar el pago por WhatsApp o email</h2>
+        <p class="mini">Familias con la reserva <b>sin pagar</b> (no salen las que ya han subido justificante). El botón <b>WhatsApp</b> abre WhatsApp y el botón <b>Email</b> abre tu programa de correo, los dos con el mensaje ya escrito para esa familia; tú solo pulsas enviar. Puedes cambiar el texto: {nombre}, {jugador}, {pedido} e {importe} se rellenan solos.</p>
         <label for="waTexto" class="mini">Mensaje</label>
         <textarea id="waTexto" rows="6"></textarea>
         <p class="mini"><button type="button" class="btn btn-ghost btn-sm" id="waRestaurar">Volver al texto original</button> <label><input type="checkbox" id="waOcultar" checked> Ocultar los que ya he avisado</label></p>
@@ -421,7 +421,8 @@ function pintarWhatsapp() {
   const t = $('#waLista'); if (!t) return; t.textContent = '';
   const todos = datosCobros().pendientes.slice().sort((a, b) => String(a.numero || a.id).localeCompare(String(b.numero || b.id)));
   const avisado = p => !!(p.avisos && p.avisos.whatsapp);
-  const lista = $('#waOcultar').checked ? todos.filter(p => !avisado(p)) : todos;
+  const avisadoEmail = p => !!(p.avisos && p.avisos.recordatorioEmail);
+  const lista = $('#waOcultar').checked ? todos.filter(p => !avisado(p) && !avisadoEmail(p)) : todos;
   t.append(el('thead', {}, el('tr', {}, ['Reserva', 'Familia', 'Teléfono', 'Importe', ''].map(h => el('th', { textContent: h })))));
   const tb = el('tbody'); let sinTel = 0;
   lista.forEach(p => {
@@ -431,15 +432,22 @@ function pintarWhatsapp() {
       const a = el('a', { className: 'btn btn-ok btn-sm', textContent: avisado(p) ? 'Enviar otra vez' : 'WhatsApp', href: 'https://wa.me/' + tel + '?text=' + encodeURIComponent(textoWa(p)), target: '_blank', rel: 'noopener' });
       a.onclick = () => { updateDoc(doc(db, 'pedidos', p.id), { 'avisos.whatsapp': serverTimestamp() }).catch(e => console.error(e)); };
       acc.append(a);
-    } else acc.append(el('span', { className: 'mini', textContent: 'Teléfono no válido' }));
-    if (avisado(p)) acc.append(el('div', { className: 'mini', textContent: 'Avisado ' + fechaTxt(p.avisos.whatsapp) }));
+    } else acc.append(el('span', { className: 'mini', textContent: 'Teléfono no válido ' }));
+    if (p.email) {
+      const m = el('a', { className: 'btn btn-ghost btn-sm', textContent: avisadoEmail(p) ? 'Email otra vez' : 'Email', style: 'margin-left:6px',
+        href: 'mailto:' + encodeURIComponent(p.email) + '?subject=' + encodeURIComponent('Pago pendiente de tu reserva ' + (p.numero || p.id) + ' – CRC Pozuelo Rugby') + '&body=' + encodeURIComponent(textoWa(p)) });
+      m.onclick = () => { updateDoc(doc(db, 'pedidos', p.id), { 'avisos.recordatorioEmail': serverTimestamp() }).catch(e => console.error(e)); };
+      acc.append(m);
+    }
+    if (avisadoEmail(p)) acc.append(el('div', { className: 'mini', textContent: 'Email ' + fechaTxt(p.avisos.recordatorioEmail) }));
+    if (avisado(p)) acc.append(el('div', { className: 'mini', textContent: 'WhatsApp ' + fechaTxt(p.avisos.whatsapp) }));
     tb.append(el('tr', {}, [el('td', { textContent: p.numero || p.id }),
       el('td', {}, [el('div', { textContent: p.nombre || '' }), el('div', { className: 'mini', textContent: p.jugador || '' })]),
       el('td', { textContent: p.telefono || '—' }), el('td', { className: 'num', textContent: euro(Number(p.total) || 0) }), acc]));
   });
   if (!lista.length) tb.append(el('tr', {}, el('td', { colSpan: 5, textContent: todos.length ? 'Ya has avisado a todas las familias sin pagar.' : 'No hay reservas sin pagar.' })));
   t.append(tb);
-  $('#waNota').textContent = todos.length + ' reservas sin pagar, ' + todos.filter(avisado).length + ' ya avisadas por WhatsApp' + (sinTel ? '. ' + sinTel + ' sin teléfono válido: avísalas por email.' : '.');
+  $('#waNota').textContent = todos.length + ' reservas sin pagar, ' + todos.filter(avisado).length + ' avisadas por WhatsApp y ' + todos.filter(avisadoEmail).length + ' por email' + (sinTel ? '. ' + sinTel + ' sin teléfono válido: avísalas por email.' : '.');
 }
 
 // ---------- Resumen fabricante ----------
