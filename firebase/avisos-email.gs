@@ -1,8 +1,8 @@
 /**
  * Tienda CRC Pozuelo Rugby · Avisos por email a las familias
  *
- * Lo llama el Panel del club (tienda-crc.web.app/admin) al validar un pago o marcar un pedido
- * como listo o entregado. Envía el email desde la cuenta de Google con la que instalas este script.
+ * Lo llama el Panel del club (tienda-crc.web.app/admin) al validar un pago, marcar un pedido
+ * como listo o entregado, o recordar un pago pendiente. Envía el email desde la cuenta de Google con la que instalas este script.
  *
  * Es un proyecto de Apps Script APARTE del de las reservas (no lo toca).
  * Seguridad: solo funciona con la sesión de un administrador de la tienda. El script lee el pedido
@@ -52,7 +52,7 @@ function enviarAviso(d) {
   const tipo = String(d.tipo || '');
   const id = String(d.pedido || '');
   const token = String(d.token || '');
-  if (['validado', 'listo', 'entregado'].indexOf(tipo) < 0) throw new Error('Tipo de aviso no válido.');
+  if (['validado', 'listo', 'entregado', 'recordatorio'].indexOf(tipo) < 0) throw new Error('Tipo de aviso no válido.');
   if (!/^CRC-\d{1,6}$/.test(id)) throw new Error('Número de pedido no válido.');
   if (!token) throw new Error('Falta la sesión.');
 
@@ -113,6 +113,7 @@ function enviarCodigo(d) {
 function mandar(tipo, id, p, cfg, webPedida, como) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email || '')) throw new Error('El pedido no tiene un email válido.');
   if (p.estado === 'anulada') throw new Error('El pedido está anulado.');
+  if (tipo === 'recordatorio' && p.pago === 'validado') throw new Error('Este pedido ya está pagado.');
 
   const web = /^https:\/\/[\w.-]+$/.test(String(webPedida || '')) ? webPedida : 'https://tienda-crc.web.app';
   const enlace = web + '/mi-pedido';
@@ -135,6 +136,12 @@ function mandar(tipo, id, p, cfg, webPedida, como) {
       titulo: '📦 Tu pedido está listo',
       cuerpo: 'El pedido ' + id + para + ' ya está preparado. ' + (cfg.avisoListo || ('Puedes recogerlo el ' + CONFIG.ENTREGA + '.')),
       extra: p.pago === 'validado' ? '' : 'Recuerda que todavía no nos consta el pago: en «Mi pedido» tienes cómo pagar y puedes subir el justificante.'
+    },
+    recordatorio: {
+      asunto: 'Pago pendiente · reserva ' + id,
+      titulo: 'Tienes un pago pendiente',
+      cuerpo: 'La reserva ' + id + para + ' (' + eur(total) + ') todavía está pendiente de pago. Puedes pagar con tarjeta o Bizum en «Mi pedido»: entra con este email y te llegará un código de acceso. Si ya has pagado por transferencia, sube allí el justificante.',
+      extra: 'La entrega será el ' + CONFIG.ENTREGA + '. ¡Gracias!'
     },
     entregado: {
       asunto: 'Pedido ' + id + ' entregado',

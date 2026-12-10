@@ -77,11 +77,11 @@
       </div>
       <div class="panel">
         <h2>Recordar el pago por WhatsApp o email</h2>
-        <p class="mini">Familias con la reserva <b>sin pagar</b> (no salen las que ya han subido justificante). El botón <b>WhatsApp</b> abre WhatsApp y el botón <b>Email</b> abre Outlook (el clásico o el del navegador, según elijas abajo), los dos con el mensaje ya escrito para esa familia; tú solo pulsas enviar. Puedes cambiar el texto: {nombre}, {jugador}, {pedido} e {importe} se rellenan solos.</p>
+        <p class="mini">Familias con la reserva <b>sin pagar</b> (no salen las que ya han subido justificante). El botón <b>WhatsApp</b> abre WhatsApp y el botón <b>Email</b> lo envía directamente desde el panel (con el servicio de avisos, como los códigos; el texto es el del email estándar de recordatorio) o, si lo eliges abajo, abre Outlook con este mensaje, los dos con el mensaje ya escrito para esa familia; tú solo pulsas enviar. Puedes cambiar el texto: {nombre}, {jugador}, {pedido} e {importe} se rellenan solos.</p>
         <label for="waTexto" class="mini">Mensaje</label>
         <textarea id="waTexto" rows="6"></textarea>
         <p class="mini"><button type="button" class="btn btn-ghost btn-sm" id="waRestaurar">Volver al texto original</button> <label><input type="checkbox" id="waOcultar" checked> Ocultar los que ya he avisado</label></p>
-        <p class="mini"><label for="waCorreo">El botón Email abre:</label> <select id="waCorreo" style="width:auto;font-size:14px;padding:4px 8px"><option value="escritorio">Outlook clásico (programa de correo del ordenador)</option><option value="web">Outlook en el navegador</option></select></p>
+        <p class="mini"><label for="waCorreo">El botón Email:</label> <select id="waCorreo" style="width:auto;font-size:14px;padding:4px 8px"><option value="panel">Enviar directamente desde el panel</option><option value="escritorio">Outlook clásico (programa de correo del ordenador)</option><option value="web">Outlook en el navegador</option></select></p>
         <table class="lineas" id="waLista"></table>
         <p class="mini" id="waNota"></p>
       </div>
@@ -405,8 +405,8 @@ $('#waTexto').value = localStorage.getItem('crcWaTexto') || WA_TEXTO;
 $('#waTexto').oninput = () => { localStorage.setItem('crcWaTexto', $('#waTexto').value); pintarWhatsapp(); };
 $('#waRestaurar').onclick = () => { localStorage.removeItem('crcWaTexto'); $('#waTexto').value = WA_TEXTO; pintarWhatsapp(); };
 $('#waOcultar').onchange = () => pintarWhatsapp();
-$('#waCorreo').value = localStorage.getItem('crcWaCorreo') || 'escritorio';
-$('#waCorreo').onchange = () => { localStorage.setItem('crcWaCorreo', $('#waCorreo').value); pintarWhatsapp(); };
+$('#waCorreo').value = localStorage.getItem('crcWaCorreo2') || 'panel';
+$('#waCorreo').onchange = () => { localStorage.setItem('crcWaCorreo2', $('#waCorreo').value); pintarWhatsapp(); };
 /** Teléfono en formato internacional sin '+', o '' si no parece válido. España por defecto. */
 function telWa(t) {
   let d = String(t || '').trim(); const mas = d.startsWith('+'); d = d.replace(/\D/g, '');
@@ -436,7 +436,17 @@ function pintarWhatsapp() {
       a.onclick = () => { updateDoc(doc(db, 'pedidos', p.id), { 'avisos.whatsapp': serverTimestamp() }).catch(e => console.error(e)); };
       acc.append(a);
     } else acc.append(el('span', { className: 'mini', textContent: 'Teléfono no válido ' }));
-    if (p.email) {
+    if (p.email && !escritorio && $('#waCorreo').value === 'panel') {
+      const m = el('button', { type: 'button', className: 'btn btn-ghost btn-sm', textContent: avisadoEmail(p) ? 'Email otra vez' : 'Email', style: 'margin-left:6px' });
+      m.onclick = async () => {
+        if (!urlAvisos) return aviso('Falta la URL del servicio de avisos en Ajustes.', true);
+        m.disabled = true; m.textContent = 'Enviando…';
+        const r = await avisar(p.id, 'recordatorio');
+        if (r.ok) await updateDoc(doc(db, 'pedidos', p.id), { 'avisos.recordatorioEmail': serverTimestamp() }).catch(e => console.error(e));
+        else { m.disabled = false; m.textContent = 'Email'; $('#waNota').textContent = 'No se ha enviado a ' + p.email + ': ' + r.error; }
+      };
+      acc.append(m);
+    } else if (p.email) {
       const m = el('a', { className: 'btn btn-ghost btn-sm', textContent: avisadoEmail(p) ? 'Email otra vez' : 'Email', style: 'margin-left:6px',
         href: (escritorio ? 'mailto:' + encodeURIComponent(p.email) + '?' : 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(p.email) + '&')
           + 'subject=' + encodeURIComponent('Pago pendiente de tu reserva ' + (p.numero || p.id) + ' – CRC Pozuelo Rugby') + '&body=' + encodeURIComponent(textoWa(p)) });
