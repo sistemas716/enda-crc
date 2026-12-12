@@ -24,7 +24,7 @@
 <footer>CRC Pozuelo Rugby · <a href="/">Volver a la tienda</a> · <a href="/admin">Panel del club</a></footer>
 
 <script type="module">
-import { db, storage, llamar, iniciarAcceso, pintarSesion, leerConfig, $, el, euro, fechaTxt, aFecha, chipPago, rellenar, totalDe, TALLAS, ENTREGA } from './js/app.js';
+import { db, storage, llamar, mensajeError, iniciarAcceso, pintarSesion, leerConfig, $, el, euro, fechaTxt, aFecha, chipPago, rellenar, totalDe, TALLAS, ENTREGA } from './js/app.js';
 import { collection, query, where, getDocs, getDoc, doc, updateDoc, serverTimestamp, onSnapshot } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
 
@@ -36,7 +36,7 @@ let usuario, config = {};
 iniciarAcceso({
   caja: $('#acceso'),
   titulo: 'Entra para ver tu pedido',
-  texto: 'Escribe el email que usaste al hacer la reserva y te enviaremos un enlace para entrar. No necesitas contraseña.',
+  texto: 'Escribe el email que usaste al hacer la reserva y te enviaremos un código para entrar. No necesitas contraseña.',
   onSinSesion: () => { $('#acceso').classList.remove('oculto'); $('#contenido').textContent = ''; },
   onUsuario: async user => {
     usuario = user;
@@ -109,7 +109,7 @@ async function pagarOnline(p, metodo, btn, msg) {
     document.body.append(f); f.submit();
   } catch (e) {
     console.error(e); btn.disabled = false; msg.className = 'err';
-    msg.textContent = (e && e.message && !/internal/i.test(e.message)) ? e.message : 'No se ha podido iniciar el pago. Inténtalo de nuevo en unos minutos.';
+    msg.textContent = (e && e.message && !/internal/i.test(e.message)) ? mensajeError(e) : 'No se ha podido iniciar el pago. Inténtalo de nuevo en unos minutos.';
   }
 }
 
@@ -234,7 +234,7 @@ function tarjeta(p) {
         nueva.querySelector('.estadoJ').after(el('div', { className: 'aviso verde' }, '✓ Justificante recibido. El club lo revisará y verás aquí cuando el pago esté validado.'));
       } catch (e) {
         console.error(e); subir.disabled = false; msg.className = 'err';
-        msg.textContent = 'No se ha podido subir. Inténtalo de nuevo.';
+        msg.textContent = 'No se ha podido subir. Inténtalo de nuevo o manda el justificante al club por WhatsApp o email.' + (e && e.code ? ' (' + e.code + ')' : '');
       }
     };
     card.append(el('div', { className: 'subida' }, [file, subir]), msg);

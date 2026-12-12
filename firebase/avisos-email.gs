@@ -1,8 +1,8 @@
 /**
  * Tienda CRC Pozuelo Rugby · Avisos por email a las familias
  *
- * Lo llama el Panel del club (tienda-crc.web.app/admin) al validar un pago o marcar un pedido
- * como listo o entregado. Envía el email desde la cuenta de Google con la que instalas este script.
+ * Lo llama el Panel del club (tienda-crc.web.app/admin) al validar un pago, marcar un pedido
+ * como listo o entregado, o recordar un pago pendiente. Envía el email desde la cuenta de Google con la que instalas este script.
  *
  * Es un proyecto de Apps Script APARTE del de las reservas (no lo toca).
  * Seguridad: solo funciona con la sesión de un administrador de la tienda. El script lee el pedido
@@ -52,7 +52,7 @@ function enviarAviso(d) {
   const tipo = String(d.tipo || '');
   const id = String(d.pedido || '');
   const token = String(d.token || '');
-  if (['validado', 'listo', 'entregado'].indexOf(tipo) < 0) throw new Error('Tipo de aviso no válido.');
+  if (['validado', 'listo', 'entregado', 'recordatorio'].indexOf(tipo) < 0) throw new Error('Tipo de aviso no válido.');
   if (!/^CRC-\d{1,6}$/.test(id)) throw new Error('Número de pedido no válido.');
   if (!token) throw new Error('Falta la sesión.');
 
@@ -83,15 +83,37 @@ function enviarAviso(d) {
 /** Aviso de pago con tarjeta, enviado por las Cloud Functions de Firebase con la clave compartida. */
 function avisoDesdeFunciones(d) {
   if (!CONFIG.CLAVE_FUNCIONES || String(d.clave) !== CONFIG.CLAVE_FUNCIONES) throw new Error('Clave no válida.');
+  if (d.tipo === 'codigo') return enviarCodigo(d.datos || {});
   if (d.tipo !== 'validado') throw new Error('Tipo de aviso no válido.');
   const p = d.datos || {};
   if (!/^CRC-\d{1,6}$/.test(String(p.numero || ''))) throw new Error('Número de pedido no válido.');
   return mandar('validado', p.numero, p, {}, d.web, d.metodo === 'bizum' ? ' por Bizum' : ' con tarjeta');
 }
 
+/** Código de 6 cifras para entrar en Mi pedido o en el panel. */
+function enviarCodigo(d) {
+  const email = String(d.email || '');
+  const codigo = String(d.codigo || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email no válido.');
+  if (!/^\d{6}$/.test(codigo)) throw new Error('Código no válido.');
+  const html =
+    '<div style="font-family:Arial,sans-serif;color:#14213d;max-width:520px">' +
+    '<div style="background:#0b1f4b;color:#fff;padding:16px 20px;border-bottom:4px solid #f2c200"><b style="font-size:18px">' + CONFIG.CLUB_NOMBRE + '</b><br>Tienda del club</div>' +
+    '<div style="padding:20px"><p>Tu código para entrar en la tienda es:</p>' +
+    '<p style="font-size:34px;font-weight:bold;letter-spacing:8px;color:#0b1f4b;margin:10px 0">' + codigo + '</p>' +
+    '<p>Escríbelo en la página donde lo pediste. Caduca en 15 minutos.</p>' +
+    '<p style="color:#5b6478;font-size:13px">Si no lo has pedido tú, ignora este email.</p></div></div>';
+  const opts = { name: CONFIG.CLUB_NOMBRE, htmlBody: html };
+  if (/@/.test(CONFIG.RESPONDER_A)) opts.replyTo = CONFIG.RESPONDER_A;
+  MailApp.sendEmail(email, codigo + ' es tu código de acceso – Tienda ' + CONFIG.CLUB_NOMBRE,
+    'Tu código para entrar en la tienda es: ' + codigo + '\n\nEscríbelo en la página donde lo pediste. Caduca en 15 minutos.\nSi no lo has pedido tú, ignora este email.\n\n' + CONFIG.CLUB_NOMBRE, opts);
+  return { enviadoA: email };
+}
+
 function mandar(tipo, id, p, cfg, webPedida, como) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email || '')) throw new Error('El pedido no tiene un email válido.');
   if (p.estado === 'anulada') throw new Error('El pedido está anulado.');
+  if (tipo === 'recordatorio' && p.pago === 'validado') throw new Error('Este pedido ya está pagado.');
 
   const web = /^https:\/\/[\w.-]+$/.test(String(webPedida || '')) ? webPedida : 'https://tienda-crc.web.app';
   const enlace = web + '/mi-pedido';
@@ -114,6 +136,12 @@ function mandar(tipo, id, p, cfg, webPedida, como) {
       titulo: '📦 Tu pedido está listo',
       cuerpo: 'El pedido ' + id + para + ' ya está preparado. ' + (cfg.avisoListo || ('Puedes recogerlo el ' + CONFIG.ENTREGA + '.')),
       extra: p.pago === 'validado' ? '' : 'Recuerda que todavía no nos consta el pago: en «Mi pedido» tienes cómo pagar y puedes subir el justificante.'
+    },
+    recordatorio: {
+      asunto: 'Pago pendiente · reserva ' + id,
+      titulo: 'Tienes un pago pendiente',
+      cuerpo: 'La reserva ' + id + para + ' (' + eur(total) + ') todavía está pendiente de pago. Puedes pagar con tarjeta o Bizum en «Mi pedido»: entra con este email y te llegará un código de acceso. Si ya has pagado por transferencia, sube allí el justificante.',
+      extra: 'La entrega será el ' + CONFIG.ENTREGA + '. ¡Gracias!'
     },
     entregado: {
       asunto: 'Pedido ' + id + ' entregado',

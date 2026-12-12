@@ -75,6 +75,16 @@
         <p class="mini" id="cobNota"></p>
         <button type="button" class="btn btn-ghost btn-sm" id="btnCsvCobros">Descargar detalle de cobros (CSV)</button>
       </div>
+      <div class="panel">
+        <h2>Recordar el pago por WhatsApp o email</h2>
+        <p class="mini">Familias con la reserva <b>sin pagar</b> (no salen las que ya han subido justificante). El botón <b>WhatsApp</b> abre WhatsApp y el botón <b>Email</b> lo envía directamente desde el panel (con el servicio de avisos, como los códigos; el texto es el del email estándar de recordatorio) o, si lo eliges abajo, abre Outlook con este mensaje, los dos con el mensaje ya escrito para esa familia; tú solo pulsas enviar. Puedes cambiar el texto: {nombre}, {jugador}, {pedido} e {importe} se rellenan solos.</p>
+        <label for="waTexto" class="mini">Mensaje</label>
+        <textarea id="waTexto" rows="6"></textarea>
+        <p class="mini"><button type="button" class="btn btn-ghost btn-sm" id="waRestaurar">Volver al texto original</button> <label><input type="checkbox" id="waOcultar" checked> Ocultar los que ya he avisado</label></p>
+        <p class="mini"><label for="waCorreo">El botón Email:</label> <select id="waCorreo" style="width:auto;font-size:14px;padding:4px 8px"><option value="panel">Enviar directamente desde el panel</option><option value="escritorio">Outlook clásico (programa de correo del ordenador)</option><option value="web">Outlook en el navegador</option></select></p>
+        <table class="lineas" id="waLista"></table>
+        <p class="mini" id="waNota"></p>
+      </div>
     </section>
 
     <!-- RESUMEN -->
@@ -163,7 +173,7 @@ let usuario, pedidos = [], editando = null, arrancado = false, cargado = false, 
 iniciarAcceso({
   caja: $('#acceso'),
   titulo: 'Panel del club',
-  texto: 'Entra con tu email de administrador. Te enviaremos un enlace para entrar sin contraseña.',
+  texto: 'Entra con tu email de administrador. Te enviaremos un código para entrar sin contraseña.',
   onSinSesion: () => { $('#acceso').classList.remove('oculto'); $('#app').classList.add('oculto'); $('#noAdmin').classList.add('oculto'); },
   onUsuario: async user => {
     usuario = user;
@@ -377,6 +387,7 @@ function pintarCobros() {
     dias[k] = dias[k] || { n: 0, t: 0 }; dias[k].n++; dias[k].t += Number(p.total) || 0; });
   const fd = Object.keys(dias).sort().map(k => [k === 'sin fecha' ? k : new Date(k + 'T12:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }), dias[k].n, euro(dias[k].t)]);
   tabla($('#cobDias'), ['Día', 'Pedidos', 'Importe'], fd.length ? fd : [['Todavía no hay cobros', '', '']]);
+  pintarWhatsapp();
   $('#cobNota').textContent = 'No cuenta las ' + d.anuladas.length + ' reservas anuladas' + (d.pruebas.length ? ' ni ' + d.pruebas.length + ' pagadas en el entorno de pruebas del banco' : '') + '. «Transferencia / Bizum manual» son los pagos que validáis a mano en el panel.';
 }
 $('#btnCsvCobros').onclick = () => {
@@ -387,6 +398,72 @@ $('#btnCsvCobros').onclick = () => {
     (p.redsys && p.redsys.autorizacion) || '', (p.redsys && p.redsys.operacion) || '']));
   descargar('cobros-crc.csv', filas);
 };
+
+// ---------- Recordatorio por WhatsApp ----------
+const WA_TEXTO = 'Hola {nombre}, te escribimos del CRC Pozuelo Rugby. La reserva {pedido} del anorak del club ({importe}) todavía está pendiente de pago.\n\nPuedes pagar con tarjeta o Bizum en https://tienda.crcpozuelorugby.com/mi-pedido (entra con el email de la reserva y te llegará un código de acceso).\n\nLa entrega será el 18 y 19 de diciembre en las oficinas del club. ¡Gracias!';
+$('#waTexto').value = localStorage.getItem('crcWaTexto') || WA_TEXTO;
+$('#waTexto').oninput = () => { localStorage.setItem('crcWaTexto', $('#waTexto').value); pintarWhatsapp(); };
+$('#waRestaurar').onclick = () => { localStorage.removeItem('crcWaTexto'); $('#waTexto').value = WA_TEXTO; pintarWhatsapp(); };
+$('#waOcultar').onchange = () => pintarWhatsapp();
+$('#waCorreo').value = localStorage.getItem('crcWaCorreo2') || 'panel';
+$('#waCorreo').onchange = () => { localStorage.setItem('crcWaCorreo2', $('#waCorreo').value); pintarWhatsapp(); };
+/** Teléfono en formato internacional sin '+', o '' si no parece válido. España por defecto. */
+function telWa(t) {
+  let d = String(t || '').trim(); const mas = d.startsWith('+'); d = d.replace(/\D/g, '');
+  if (!mas && d.startsWith('00')) return d.slice(2).length >= 10 ? d.slice(2) : '';
+  if (!mas && d.length === 9 && /^[6789]/.test(d)) return '34' + d;
+  if (mas || (d.length >= 11 && d.startsWith('34'))) return d.length >= 10 ? d : '';
+  return '';
+}
+function textoWa(p) {
+  const nombre = String(p.nombre || '').trim().split(/\s+/)[0] || '';
+  return $('#waTexto').value.replace(/\{nombre\}/g, nombre).replace(/\{jugador\}/g, p.jugador || '')
+    .replace(/\{pedido\}/g, p.numero || p.id).replace(/\{importe\}/g, euro(Number(p.total) || 0));
+}
+function pintarWhatsapp() {
+  const t = $('#waLista'); if (!t) return; t.textContent = '';
+  const todos = datosCobros().pendientes.slice().sort((a, b) => String(a.numero || a.id).localeCompare(String(b.numero || b.id)));
+  const avisado = p => !!(p.avisos && p.avisos.whatsapp);
+  const avisadoEmail = p => !!(p.avisos && p.avisos.recordatorioEmail);
+  const lista = $('#waOcultar').checked ? todos.filter(p => !avisado(p) && !avisadoEmail(p)) : todos;
+  t.append(el('thead', {}, el('tr', {}, ['Reserva', 'Familia', 'Teléfono', 'Importe', ''].map(h => el('th', { textContent: h })))));
+  const tb = el('tbody'); let sinTel = 0; const escritorio = $('#waCorreo').value === 'escritorio';
+  lista.forEach(p => {
+    const tel = telWa(p.telefono); if (!tel) sinTel++;
+    const acc = el('td');
+    if (tel) {
+      const a = el('a', { className: 'btn btn-ok btn-sm', textContent: avisado(p) ? 'Enviar otra vez' : 'WhatsApp', href: 'https://wa.me/' + tel + '?text=' + encodeURIComponent(textoWa(p)), target: '_blank', rel: 'noopener' });
+      a.onclick = () => { updateDoc(doc(db, 'pedidos', p.id), { 'avisos.whatsapp': serverTimestamp() }).catch(e => console.error(e)); };
+      acc.append(a);
+    } else acc.append(el('span', { className: 'mini', textContent: 'Teléfono no válido ' }));
+    if (p.email && !escritorio && $('#waCorreo').value === 'panel') {
+      const m = el('button', { type: 'button', className: 'btn btn-ghost btn-sm', textContent: avisadoEmail(p) ? 'Email otra vez' : 'Email', style: 'margin-left:6px' });
+      m.onclick = async () => {
+        if (!urlAvisos) return aviso('Falta la URL del servicio de avisos en Ajustes.', true);
+        m.disabled = true; m.textContent = 'Enviando…';
+        const r = await avisar(p.id, 'recordatorio');
+        if (r.ok) await updateDoc(doc(db, 'pedidos', p.id), { 'avisos.recordatorioEmail': serverTimestamp() }).catch(e => console.error(e));
+        else { m.disabled = false; m.textContent = 'Email'; $('#waNota').textContent = 'No se ha enviado a ' + p.email + ': ' + r.error; }
+      };
+      acc.append(m);
+    } else if (p.email) {
+      const m = el('a', { className: 'btn btn-ghost btn-sm', textContent: avisadoEmail(p) ? 'Email otra vez' : 'Email', style: 'margin-left:6px',
+        href: (escritorio ? 'mailto:' + encodeURIComponent(p.email) + '?' : 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(p.email) + '&')
+          + 'subject=' + encodeURIComponent('Pago pendiente de tu reserva ' + (p.numero || p.id) + ' – CRC Pozuelo Rugby') + '&body=' + encodeURIComponent(textoWa(p)) });
+      if (!escritorio) { m.target = '_blank'; m.rel = 'noopener'; }
+      m.onclick = () => { updateDoc(doc(db, 'pedidos', p.id), { 'avisos.recordatorioEmail': serverTimestamp() }).catch(e => console.error(e)); };
+      acc.append(m);
+    }
+    if (avisadoEmail(p)) acc.append(el('div', { className: 'mini', textContent: 'Email ' + fechaTxt(p.avisos.recordatorioEmail) }));
+    if (avisado(p)) acc.append(el('div', { className: 'mini', textContent: 'WhatsApp ' + fechaTxt(p.avisos.whatsapp) }));
+    tb.append(el('tr', {}, [el('td', { textContent: p.numero || p.id }),
+      el('td', {}, [el('div', { textContent: p.nombre || '' }), el('div', { className: 'mini', textContent: p.jugador || '' })]),
+      el('td', { textContent: p.telefono || '—' }), el('td', { className: 'num', textContent: euro(Number(p.total) || 0) }), acc]));
+  });
+  if (!lista.length) tb.append(el('tr', {}, el('td', { colSpan: 5, textContent: todos.length ? 'Ya has avisado a todas las familias sin pagar.' : 'No hay reservas sin pagar.' })));
+  t.append(tb);
+  $('#waNota').textContent = todos.length + ' reservas sin pagar, ' + todos.filter(avisado).length + ' avisadas por WhatsApp y ' + todos.filter(avisadoEmail).length + ' por email' + (sinTel ? '. ' + sinTel + ' sin teléfono válido: avísalas por email.' : '.');
+}
 
 // ---------- Resumen fabricante ----------
 function resumen() {
