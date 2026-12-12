@@ -168,9 +168,11 @@ export const pedirCodigo = onCall(async req => {
   const url = pub.exists && pub.data().urlAvisos, clave = priv.exists && priv.data().claveAvisos;
   if (!url || !clave) return { ok: false, motivo: 'sin-correo' };
 
-  // Solo se envía a emails con alguna reserva o de un administrador. Si no hay ninguna, se dice
+  // En la tienda solo se envía a emails con alguna reserva o de un administrador. Si no hay ninguna, se dice
   // claramente: muchas familias escriben un email distinto del que usaron al reservar.
-  const conocido = (await db.doc('admins/' + email).get()).exists ||
+  // En Propuestas puede entrar cualquier miembro del club, tenga o no pedido.
+  const zona = req.data && req.data.zona === 'propuestas' ? 'propuestas' : 'tienda';
+  const conocido = zona === 'propuestas' || (await db.doc('admins/' + email).get()).exists ||
     !(await db.collection('pedidos').where('email', '==', email).limit(1).get()).empty;
   if (!conocido) { logger.info('Código pedido para un email sin reservas', { dominio: email.split('@')[1] }); return { ok: false, motivo: 'sin-reserva' }; }
 
@@ -185,7 +187,7 @@ export const pedirCodigo = onCall(async req => {
     tx.set(ref, { hash: sha(codigo + '|' + email), expira: ahora + 15 * MIN, intentos: 0, envios: [...envios, ahora] });
   });
   try {
-    const r = await fetch(url, { method: 'POST', redirect: 'follow', body: JSON.stringify({ tipo: 'codigo', clave, datos: { email, codigo } }) });
+    const r = await fetch(url, { method: 'POST', redirect: 'follow', body: JSON.stringify({ tipo: 'codigo', clave, datos: { email, codigo, zona } }) });
     const res = await r.json().catch(() => ({}));
     if (!res.ok) { logger.warn('No se ha enviado el código', { error: res.error }); return { ok: false, motivo: 'error-envio' }; }
   } catch (e) { logger.warn('No se ha enviado el código', { error: e.message }); return { ok: false, motivo: 'error-envio' }; }
@@ -197,7 +199,7 @@ export const verificarCodigo = onCall(async req => {
   const codigo = String(req.data && req.data.codigo || '').replace(/\D/g, '');
   if (!emailValido(email) || codigo.length !== 6) throw new HttpsError('invalid-argument', 'Escribe el código de 6 cifras.');
   const origen = ORIGENES.includes(req.data && req.data.origen) ? req.data.origen : ORIGENES[0];
-  const ruta = /^\/(mi-pedido|admin)$/.test(String(req.data && req.data.ruta)) ? req.data.ruta : '/mi-pedido';
+  const ruta = /^\/(mi-pedido|admin|propuestas)$/.test(String(req.data && req.data.ruta)) ? req.data.ruta : '/mi-pedido';
   const ref = db.doc('codigosAcceso/' + sha(email));
   const resultado = await db.runTransaction(async tx => {
     const s = await tx.get(ref);

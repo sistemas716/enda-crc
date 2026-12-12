@@ -26,7 +26,7 @@ service cloud.firestore {
     // config/contador: último número de pedido.
     // config/privado: clave compartida con el servicio de avisos (solo admins).
     match /config/{id} {
-      allow read: if conectado() && (id == 'tienda' || esAdmin());
+      allow read: if conectado() && (id == 'tienda' || id == 'propuestas' || esAdmin());
       allow write: if esAdmin();
     }
 
@@ -87,6 +87,71 @@ service cloud.firestore {
       allow read: if esAdmin() || esSuyo();
       allow create, delete: if esAdmin();
       allow update: if esAdmin() || (esSuyo() && (subeJustificante() || cambiaTalla()));
+    }
+
+    // ---------- Propuestas para el club (qué hacer con lo recaudado en la lotería) ----------
+    // Puede participar cualquiera que entre con su email (código de 6 cifras).
+    // config/propuestas: { envios: bool, votacion: bool, intro, cierre }  (solo la escriben los admins)
+    // miembros/{uid}: { email, nombre }  nombre con el que firma sus propuestas (el email no lo ve nadie más)
+    // propuestas/{id}: { titulo, descripcion, categoria, importe, autorUid, autorNombre, estado, creada, actualizada,
+    //                    marca, respuesta }  (estado 'visible' | 'oculta'; marca y respuesta solo las pone el club)
+    // propuestas/{id}/apoyos/{uid}: { creado }  un apoyo por persona y propuesta
+    function cfgProp() { return get(/databases/$(db)/documents/config/propuestas).data; }
+    function envios() {
+      return exists(/databases/$(db)/documents/config/propuestas) && cfgProp().get('envios', false) == true;
+    }
+    function votacion() {
+      return exists(/databases/$(db)/documents/config/propuestas) && cfgProp().get('votacion', false) == true;
+    }
+    function categoriasProp() { return ['instalaciones', 'material', 'cantera', 'viajes', 'social', 'otro']; }
+
+    match /miembros/{uid} {
+      allow read: if conectado() && (uid == request.auth.uid || esAdmin());
+      allow create, update: if conectado() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['email', 'nombre', 'actualizado'])
+        && request.resource.data.email == miEmail()
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() >= 2 && request.resource.data.nombre.size() <= 80
+        && request.resource.data.actualizado == request.time;
+      allow delete: if esAdmin();
+    }
+
+    match /propuestas/{id} {
+      function datosOk(d) {
+        return d.titulo is string && d.titulo.size() >= 3 && d.titulo.size() <= 100
+          && d.descripcion is string && d.descripcion.size() <= 2000
+          && d.categoria in categoriasProp()
+          && (d.importe == null || (d.importe is number && d.importe >= 0 && d.importe <= 1000000));
+      }
+      function esAutor() { return conectado() && resource.data.autorUid == request.auth.uid; }
+
+      allow read: if esAdmin() || (conectado() && (resource.data.estado == 'visible' || resource.data.autorUid == request.auth.uid));
+      allow create: if esAdmin() || (conectado() && envios()
+        && request.resource.data.keys().hasOnly(['titulo', 'descripcion', 'categoria', 'importe', 'autorUid', 'autorNombre', 'estado', 'creada', 'actualizada'])
+        && datosOk(request.resource.data)
+        && request.resource.data.autorUid == request.auth.uid
+        && request.resource.data.autorNombre == get(/databases/$(db)/documents/miembros/$(request.auth.uid)).data.nombre
+        && request.resource.data.estado == 'visible'
+        && request.resource.data.creada == request.time
+        && request.resource.data.actualizada == request.time);
+      // El autor puede corregir su propuesta mientras se admitan propuestas (no puede tocar estado, marca ni respuesta).
+      allow update: if esAdmin() || (esAutor() && envios()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['titulo', 'descripcion', 'categoria', 'importe', 'actualizada'])
+        && datosOk(request.resource.data)
+        && request.resource.data.actualizada == request.time);
+      allow delete: if esAdmin() || esAutor();
+
+      match /apoyos/{uid} {
+        allow create: if conectado() && uid == request.auth.uid && votacion()
+          && get(/databases/$(db)/documents/propuestas/$(id)).data.estado == 'visible'
+          && request.resource.data.keys().hasOnly(['creado'])
+          && request.resource.data.creado == request.time;
+        allow delete: if conectado() && ((uid == request.auth.uid && votacion()) || esAdmin());
+      }
+    }
+    // Para contar los apoyos de todas las propuestas con una sola consulta.
+    match /{ruta=**}/apoyos/{uid} {
+      allow read: if conectado();
     }
   }
 }
