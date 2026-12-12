@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Propuestas para el club · CRC Pozuelo Rugby</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2232%22 fill=%22%23f2c200%22/%3E%3Ctext x=%2232%22 y=%2245%22 font-size=%2240%22 text-anchor=%22middle%22 font-family=%22Georgia%22 font-style=%22italic%22 font-weight=%22800%22 fill=%22%230b1f4b%22%3Er%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/zona.css">
+<script src="js/firebase-config.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap hero">
+    <a href="/propuestas"><div class="logo" aria-hidden="true">r</div>
+    <div><h1>Propuestas para el club</h1><p>CRC Pozuelo Rugby · ¿en qué invertimos lo recaudado?</p></div></a>
+    <div class="sesion" id="sesion"></div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="panel" id="intro">
+    <h2>Tu idea cuenta</h2>
+    <p id="introTexto">Con lo que recaudemos en la lotería del club queremos hacer mejoras que decidamos entre todos. Propón en qué gastarlo y apoya las ideas de los demás que más te gusten.</p>
+    <p class="muted small" id="introEstado"></p>
+  </div>
+  <div class="panel estrecho" id="acceso"></div>
+
+  <form class="panel estrecho oculto" id="formNombre" novalidate>
+    <h2>¿Cómo te presentamos?</h2>
+    <p class="muted">Tu nombre aparecerá junto a las propuestas que envíes. Tu email no lo ve nadie más que el club.</p>
+    <div class="field"><label for="nNombre">Nombre y relación con el club</label>
+      <input type="text" id="nNombre" maxlength="80" placeholder="Ej.: Laura García, madre de Lucas (Sub-14)" autocomplete="name"></div>
+    <button type="submit" class="btn btn-gold btn-full">Continuar</button>
+    <p class="err" id="nErr" role="alert"></p>
+  </form>
+
+  <div id="app" class="oculto">
+    <div class="prop-barra">
+      <div class="crece"><label for="fBuscar">Buscar</label><input type="search" id="fBuscar" placeholder="Palabra, nombre…"></div>
+      <div><label for="fCat">Tema</label><select id="fCat"><option value="">Todos</option></select></div>
+      <div><label for="fOrden">Ordenar</label><select id="fOrden"><option value="apoyos">Más apoyadas</option><option value="recientes">Más recientes</option><option value="mias">Las mías primero</option></select></div>
+      <button type="button" class="btn btn-gold" id="btnNueva">+ Nueva propuesta</button>
+    </div>
+    <p class="muted small" id="resumen"></p>
+    <div id="lista"><p class="muted">Cargando propuestas…</p></div>
+    <p class="small"><button type="button" class="link" id="btnMiNombre">Cambiar mi nombre</button></p>
+  </div>
+</main>
+<footer>CRC Pozuelo Rugby · <a href="/">Tienda</a> · <a href="/admin">Panel del club</a></footer>
+
+<dialog id="dlg">
+  <form class="dlg" id="formProp" method="dialog" novalidate>
+    <h2 id="dlgTitulo">Nueva propuesta</h2>
+    <div class="field"><label for="pTitulo">Título *</label><input type="text" id="pTitulo" maxlength="100" placeholder="Ej.: Gradas cubiertas en el campo"></div>
+    <div class="grid2">
+      <div class="field"><label for="pCat">Tema *</label><select id="pCat"></select></div>
+      <div class="field"><label for="pImporte">Coste aproximado (€, opcional)</label><input type="number" id="pImporte" min="0" step="1" inputmode="numeric" placeholder="Si lo sabes"></div>
+    </div>
+    <div class="field"><label for="pDesc">Explica tu idea</label><textarea id="pDesc" rows="6" maxlength="2000" placeholder="Qué se haría, a quién beneficia y por qué te parece importante."></textarea>
+      <p class="mini" id="pCuenta"></p></div>
+    <p class="err" id="pErr" role="alert"></p>
+    <div class="dlg-acc"><button type="button" class="btn btn-ghost" id="pCancelar">Cancelar</button><button type="submit" class="btn btn-gold" id="pGuardar">Publicar</button></div>
+  </form>
+</dialog>
+
+<script type="module">
+import { db, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, CATEGORIAS_PROP, MARCAS_PROP } from './js/app.js';
+import { collection, collectionGroup, query, where, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+
+let usuario, miNombre = '', cfg = {}, visibles = [], mias = [], apoyos = new Map(), misApoyos = new Set(), editando = null, arrancado = false;
+const quitar = [];
+
+for (const [k, v] of Object.entries(CATEGORIAS_PROP)) { $('#fCat').append(el('option', { value: k, textContent: v })); $('#pCat').append(el('option', { value: k, textContent: v })); }
+
+iniciarAcceso({
+  caja: $('#acceso'),
+  zona: 'propuestas',
+  titulo: 'Entra para participar',
+  texto: 'Escribe tu email y te enviaremos un código de 6 cifras para entrar. No necesitas contraseña ni haber comprado nada en la tienda.',
+  onSinSesion: () => { quitar.splice(0).forEach(f => f()); arrancado = false; $('#acceso').classList.remove('oculto'); $('#app').classList.add('oculto'); $('#formNombre').classList.add('oculto'); },
+  onUsuario: async user => {
+    usuario = user;
+    $('#acceso').classList.add('oculto');
+    pintarSesion(user);
+    try { const s = await getDoc(doc(db, 'miembros', user.uid)); miNombre = s.exists() ? s.data().nombre : ''; } catch (e) { console.error(e); }
+    if (!miNombre) return pedirNombre();
+    empezar();
+  }
+});
+
+function pedirNombre() {
+  $('#app').classList.add('oculto');
+  $('#nNombre').value = miNombre;
+  $('#formNombre').classList.remove('oculto');
+  $('#nNombre').focus();
+}
+$('#formNombre').onsubmit = async e => {
+  e.preventDefault();
+  const nombre = $('#nNombre').value.replace(/\s+/g, ' ').trim();
+  if (nombre.length < 2) return $('#nErr').textContent = 'Escribe tu nombre.';
+  try {
+    await setDoc(doc(db, 'miembros', usuario.uid), { email: usuario.email.toLowerCase(), nombre, actualizado: serverTimestamp() });
+    miNombre = nombre; $('#nErr').textContent = '';
+    $('#formNombre').classList.add('oculto');
+    empezar();
+  } catch (e2) { console.error(e2); $('#nErr').textContent = 'No se ha podido guardar. Inténtalo de nuevo.'; }
+};
+$('#btnMiNombre').onclick = pedirNombre;
+
+function empezar() {
+  $('#app').classList.remove('oculto');
+  if (arrancado) return pintar();
+  arrancado = true;
+  const error = e => { console.error(e); $('#lista').textContent = ''; $('#lista').append(el('p', { className: 'err', textContent: 'No se han podido cargar las propuestas. Recarga la página.' })); };
+  quitar.push(onSnapshot(doc(db, 'config', 'propuestas'), s => { cfg = s.exists() ? s.data() : {}; pintarCabecera(); pintar(); }, e => console.warn(e)));
+  quitar.push(onSnapshot(query(collection(db, 'propuestas'), where('estado', '==', 'visible')), s => { visibles = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); }, error));
+  // Las mías, también si el club las ha ocultado.
+  quitar.push(onSnapshot(query(collection(db, 'propuestas'), where('autorUid', '==', usuario.uid)), s => { mias = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); }, error));
+  quitar.push(onSnapshot(collectionGroup(db, 'apoyos'), s => {
+    apoyos = new Map(); misApoyos = new Set();
+    s.docs.forEach(d => {
+      const pid = d.ref.parent.parent.id;
+      apoyos.set(pid, (apoyos.get(pid) || 0) + 1);
+      if (d.id === usuario.uid) misApoyos.add(pid);
+    });
+    pintar();
+  }, error));
+  ['#fBuscar', '#fCat', '#fOrden'].forEach(s => $(s).oninput = pintar);
+}
+
+function pintarCabecera() {
+  if (cfg.intro) $('#introTexto').textContent = cfg.intro;
+  const partes = [];
+  partes.push(cfg.envios ? 'Se admiten propuestas nuevas.' : 'Ahora mismo no se admiten propuestas nuevas.');
+  partes.push(cfg.votacion ? 'Puedes apoyar las propuestas que quieras (un apoyo por propuesta).' : 'El apoyo a propuestas está cerrado.');
+  if (cfg.cierre) partes.push('Plazo: ' + cfg.cierre + '.');
+  $('#introEstado').textContent = partes.join(' ');
+  $('#btnNueva').classList.toggle('oculto', !cfg.envios);
+}
+
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const ms = v => { const d = aFecha(v); return d ? d.getTime() : Date.now(); };
+
+function pintar() {
+  if (!usuario) return;
+  const todas = new Map();
+  [...visibles, ...mias].forEach(p => todas.set(p.id, p));
+  let lista = [...todas.values()];
+  const q = norm($('#fBuscar').value), fc = $('#fCat').value, orden = $('#fOrden').value;
+  const total = lista.filter(p => p.estado === 'visible').length;
+  if (fc) lista = lista.filter(p => p.categoria === fc);
+  if (q) lista = lista.filter(p => norm([p.titulo, p.descripcion, p.autorNombre, CATEGORIAS_PROP[p.categoria]].join(' ')).includes(q));
+  const n = p => apoyos.get(p.id) || 0;
+  lista.sort((a, b) =>
+    (orden === 'mias' ? (b.autorUid === usuario.uid) - (a.autorUid === usuario.uid) : 0) ||
+    (orden === 'recientes' ? ms(b.creada) - ms(a.creada) : n(b) - n(a) || ms(b.creada) - ms(a.creada)));
+  const misVotos = [...misApoyos].filter(id => todas.has(id)).length;
+  $('#resumen').textContent = total ? `${total} propuesta${total === 1 ? '' : 's'} · has apoyado ${misVotos}` : '';
+  const caja = $('#lista'); caja.textContent = '';
+  if (!lista.length) {
+    caja.append(el('div', { className: 'panel' }, [
+      el('p', { textContent: q || fc ? 'No hay propuestas con ese filtro.' : 'Todavía no hay propuestas. ¡Sé el primero en proponer algo!' })
+    ]));
+    return;
+  }
+  lista.forEach(p => caja.append(tarjeta(p, n(p))));
+}
+
+function tarjeta(p, num) {
+  const mia = p.autorUid === usuario.uid, apoyada = misApoyos.has(p.id), oculta = p.estado !== 'visible';
+  const btn = el('button', { type: 'button', className: 'btn ' + (apoyada ? 'btn-navy' : 'btn-gold'), textContent: apoyada ? '✓ Apoyada' : '👍 Apoyar',
+    title: apoyada ? 'Pulsa para quitar tu apoyo' : 'Apoyar esta propuesta', disabled: !cfg.votacion || oculta });
+  btn.onclick = () => apoyar(p, apoyada, btn);
+  const pie = el('div', { className: 'pie' }, [
+    el('span', { textContent: 'Propuesta de ' + (p.autorNombre || 'un miembro del club') + ' · ' + fechaTxt(p.creada, false) }),
+    p.importe != null ? el('span', { textContent: 'Coste aprox.: ' + euro(p.importe) }) : null
+  ]);
+  if (mia) {
+    if (cfg.envios && !oculta) { const b = el('button', { type: 'button', className: 'link', textContent: 'Editar' }); b.onclick = () => abrir(p); pie.append(b); }
+    const r = el('button', { type: 'button', className: 'link', textContent: 'Retirar' });
+    r.onclick = async () => { if (!confirm('¿Retirar tu propuesta «' + p.titulo + '»? Se borrará con sus apoyos.')) return; try { await deleteDoc(doc(db, 'propuestas', p.id)); } catch (e) { console.error(e); alert('No se ha podido retirar.'); } };
+    pie.append(r);
+  }
+  return el('article', { className: 'prop' + (oculta ? ' oculta' : '') }, [
+    el('div', { className: 'voto' }, [el('b', { textContent: num }), el('span', { textContent: num === 1 ? 'apoyo' : 'apoyos' }), btn]),
+    el('div', { className: 'cuerpo' }, [
+      el('h3', { textContent: p.titulo }),
+      el('div', { className: 'pie' }, [
+        el('span', { className: 'chip cat', textContent: CATEGORIAS_PROP[p.categoria] || 'Otra idea' }),
+        p.marca && MARCAS_PROP[p.marca] ? el('span', { className: 'chip ' + p.marca, textContent: MARCAS_PROP[p.marca] }) : null,
+        mia ? el('span', { className: 'chip listo', textContent: 'Tuya' }) : null,
+        oculta ? el('span', { className: 'chip anulada', textContent: 'Oculta por el club: solo la ves tú' }) : null
+      ]),
+      p.descripcion ? el('p', { className: 'desc', textContent: p.descripcion }) : null,
+      p.respuesta ? el('div', { className: 'respuesta' }, [el('b', { textContent: 'Respuesta del club: ' }), p.respuesta]) : null,
+      pie
+    ])
+  ]);
+}
+
+async function apoyar(p, apoyada, btn) {
+  btn.disabled = true;
+  const ref = doc(db, 'propuestas', p.id, 'apoyos', usuario.uid);
+  try {
+    if (apoyada) await deleteDoc(ref); else await setDoc(ref, { creado: serverTimestamp() });
+  } catch (e) { console.error(e); alert('No se ha podido guardar tu apoyo. Recarga la página e inténtalo de nuevo.'); btn.disabled = false; }
+}
+
+// ---------- Nueva propuesta / editar ----------
+function abrir(p = null) {
+  editando = p;
+  $('#dlgTitulo').textContent = p ? 'Editar propuesta' : 'Nueva propuesta';
+  $('#pGuardar').textContent = p ? 'Guardar cambios' : 'Publicar';
+  $('#pTitulo').value = p ? p.titulo : '';
+  $('#pCat').value = p ? p.categoria : 'instalaciones';
+  $('#pImporte').value = p && p.importe != null ? p.importe : '';
+  $('#pDesc').value = p ? p.descripcion : '';
+  $('#pErr').textContent = ''; cuenta();
+  $('#dlg').showModal(); $('#pTitulo').focus();
+}
+const cuenta = () => $('#pCuenta').textContent = $('#pDesc').value.length + ' / 2000';
+$('#pDesc').oninput = cuenta;
+$('#btnNueva').onclick = () => abrir();
+$('#pCancelar').onclick = () => $('#dlg').close();
+$('#formProp').onsubmit = async e => {
+  e.preventDefault();
+  const titulo = $('#pTitulo').value.replace(/\s+/g, ' ').trim();
+  const descripcion = $('#pDesc').value.trim();
+  const imp = $('#pImporte').value.trim();
+  const importe = imp === '' ? null : Math.round(Number(imp));
+  const err = $('#pErr');
+  if (titulo.length < 3) return err.textContent = 'Pon un título (mínimo 3 letras).';
+  if (importe != null && !(importe >= 0 && importe <= 1000000)) return err.textContent = 'Revisa el coste aproximado.';
+  const datos = { titulo, descripcion, categoria: $('#pCat').value, importe };
+  $('#pGuardar').disabled = true; err.textContent = '';
+  try {
+    if (editando) await updateDoc(doc(db, 'propuestas', editando.id), { ...datos, actualizada: serverTimestamp() });
+    else await addDoc(collection(db, 'propuestas'), { ...datos, autorUid: usuario.uid, autorNombre: miNombre, estado: 'visible', creada: serverTimestamp(), actualizada: serverTimestamp() });
+    $('#dlg').close();
+  } catch (e2) {
+    console.error(e2);
+    err.textContent = cfg.envios ? 'No se ha podido guardar. Inténtalo de nuevo.' : 'Ya no se admiten propuestas nuevas.';
+  }
+  $('#pGuardar').disabled = false;
+};
+</script>
+</body>
+</html>

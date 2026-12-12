@@ -36,6 +36,12 @@ export const PRODUCTO = { id: 'chaqueton', nombre: 'Anorak Sugon CRC', precio: 5
 export const TALLAS = ['4', '6', '8', '10', '12', '14', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
 export const CATEGORIAS = ['Escuela', 'Sub-14', 'Sub-16', 'Sub-18', 'Sénior masculino', 'Sénior femenino', 'Veteranos', 'Familia / Socio', 'Otro'];
 export const ENTREGA = '18 y 19 de diciembre en las oficinas del club';
+// ---------- Propuestas para el club (deben coincidir con firestore.rules) ----------
+export const CATEGORIAS_PROP = {
+  instalaciones: 'Instalaciones y campo', material: 'Material deportivo', cantera: 'Escuela y cantera',
+  viajes: 'Viajes y torneos', social: 'Vida social y eventos', otro: 'Otra idea'
+};
+export const MARCAS_PROP = { estudio: 'En estudio', aprobada: 'Aprobada', descartada: 'Descartada' };
 
 // ---------- Utilidades ----------
 export const $ = (s, r = document) => r.querySelector(s);
@@ -86,7 +92,7 @@ const CLAVE_EMAIL = 'crcEmailAcceso';
  * Pinta el formulario de acceso en `caja` y gestiona el enlace mágico.
  * Llama a onUsuario(user) cuando hay sesión, y a onSinSesion() cuando no.
  */
-export function iniciarAcceso({ caja, onUsuario, onSinSesion, titulo, texto }) {
+export function iniciarAcceso({ caja, onUsuario, onSinSesion, titulo, texto, zona = 'tienda' }) {
   let completando = false;
 
   async function completarEnlace(email) {
@@ -137,7 +143,7 @@ export function iniciarAcceso({ caja, onUsuario, onSinSesion, titulo, texto }) {
       btn.disabled = true; btn.textContent = 'Enviando…'; err.textContent = '';
       localStorage.setItem(CLAVE_EMAIL, email);
       try {
-        const { data } = await llamar('pedirCodigo')({ email });
+        const { data } = await llamar('pedirCodigo')({ email, zona });
         if (data && data.ok) return pintarCodigo(email);
         if (data && data.motivo === 'sin-reserva') {
           btn.disabled = false; btn.textContent = 'Enviarme un código';
@@ -179,7 +185,7 @@ export function iniciarAcceso({ caja, onUsuario, onSinSesion, titulo, texto }) {
     otro.onclick = () => pintarFormulario();
     reenviar.onclick = async () => {
       reenviar.disabled = true; err.textContent = ''; ok.textContent = 'Enviando…';
-      try { await llamar('pedirCodigo')({ email }); ok.textContent = 'Te hemos enviado un código nuevo. Usa el último que te llegue.'; }
+      try { await llamar('pedirCodigo')({ email, zona }); ok.textContent = 'Te hemos enviado un código nuevo. Usa el último que te llegue.'; }
       catch (e) { ok.textContent = ''; err.textContent = mensajeError(e) || 'No se ha podido enviar.'; }
       setTimeout(() => reenviar.disabled = false, 30000);
     };

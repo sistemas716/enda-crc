@@ -96,17 +96,19 @@ function enviarCodigo(d) {
   const codigo = String(d.codigo || '');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email no válido.');
   if (!/^\d{6}$/.test(codigo)) throw new Error('Código no válido.');
+  const sitio = d.zona === 'propuestas' ? 'Propuestas para el club' : 'Tienda del club';
+  const donde = d.zona === 'propuestas' ? 'la página de propuestas del club' : 'la tienda';
   const html =
     '<div style="font-family:Arial,sans-serif;color:#14213d;max-width:520px">' +
-    '<div style="background:#0b1f4b;color:#fff;padding:16px 20px;border-bottom:4px solid #f2c200"><b style="font-size:18px">' + CONFIG.CLUB_NOMBRE + '</b><br>Tienda del club</div>' +
-    '<div style="padding:20px"><p>Tu código para entrar en la tienda es:</p>' +
+    '<div style="background:#0b1f4b;color:#fff;padding:16px 20px;border-bottom:4px solid #f2c200"><b style="font-size:18px">' + CONFIG.CLUB_NOMBRE + '</b><br>' + sitio + '</div>' +
+    '<div style="padding:20px"><p>Tu código para entrar en ' + donde + ' es:</p>' +
     '<p style="font-size:34px;font-weight:bold;letter-spacing:8px;color:#0b1f4b;margin:10px 0">' + codigo + '</p>' +
     '<p>Escríbelo en la página donde lo pediste. Caduca en 15 minutos.</p>' +
     '<p style="color:#5b6478;font-size:13px">Si no lo has pedido tú, ignora este email.</p></div></div>';
   const opts = { name: CONFIG.CLUB_NOMBRE, htmlBody: html };
   if (/@/.test(CONFIG.RESPONDER_A)) opts.replyTo = CONFIG.RESPONDER_A;
-  MailApp.sendEmail(email, codigo + ' es tu código de acceso – Tienda ' + CONFIG.CLUB_NOMBRE,
-    'Tu código para entrar en la tienda es: ' + codigo + '\n\nEscríbelo en la página donde lo pediste. Caduca en 15 minutos.\nSi no lo has pedido tú, ignora este email.\n\n' + CONFIG.CLUB_NOMBRE, opts);
+  MailApp.sendEmail(email, codigo + ' es tu código de acceso – ' + sitio + ' ' + CONFIG.CLUB_NOMBRE,
+    'Tu código para entrar en ' + donde + ' es: ' + codigo + '\n\nEscríbelo en la página donde lo pediste. Caduca en 15 minutos.\nSi no lo has pedido tú, ignora este email.\n\n' + CONFIG.CLUB_NOMBRE, opts);
   return { enviadoA: email };
 }
 
@@ -158,7 +160,7 @@ function mandar(tipo, id, p, cfg, webPedida, como) {
 
   const html =
     '<div style="font-family:Arial,sans-serif;color:#14213d;max-width:560px">' +
-    '<div style="background:#0b1f4b;color:#fff;padding:16px 20px;border-bottom:4px solid #f2c200"><b style="font-size:18px">' + esc(CONFIG.CLUB_NOMBRE) + '</b><br>Tienda del club</div>' +
+    '<div style="background:#0b1f4b;color:#fff;padding:16px 20px;border-bottom:4px solid #f2c200"><b style="font-size:18px">' + esc(CONFIG.CLUB_NOMBRE) + '</b><br>' + sitio + '</div>' +
     '<div style="padding:20px"><h2 style="color:#0b1f4b;margin:0 0 12px">' + esc(textos.titulo) + '</h2>' +
     '<p>' + esc(saludo) + '</p><p>' + esc(textos.cuerpo) + '</p>' + tabla +
     (textos.extra ? '<p>' + esc(textos.extra) + '</p>' : '') +

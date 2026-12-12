@@ -103,3 +103,24 @@ dialog .dlg{padding:20px}
 dialog h2{margin:0 0 12px;color:var(--navy)}
 .dlg-acc{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 .oculto{display:none !important}
+
+/* Propuestas para el club */
+.prop-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:14px}
+.prop-barra > div{min-width:150px}
+.prop-barra > div.crece{flex:1;min-width:200px}
+.prop{background:var(--card);border-radius:var(--radius);box-shadow:0 1px 3px rgba(11,31,75,.08),0 6px 20px rgba(11,31,75,.06);padding:16px 18px;margin-bottom:12px;display:flex;gap:14px}
+.prop.oculta{opacity:.7;border:2px dashed var(--line)}
+.prop .voto{flex:none;width:74px;text-align:center}
+.prop .voto b{display:block;font-size:26px;color:var(--navy);line-height:1.1}
+.prop .voto span{font-size:12px;color:var(--muted)}
+.prop .voto .btn{margin-top:6px;width:100%;padding:8px 4px;font-size:13px}
+.prop .cuerpo{flex:1;min-width:0}
+.prop h3{margin:0 0 4px;color:var(--navy);font-size:18px;overflow-wrap:anywhere}
+.prop .desc{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;font-size:15px}
+.prop .pie{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.prop .respuesta{background:#eef1f7;border-left:4px solid var(--gold);border-radius:8px;padding:8px 12px;margin:8px 0 4px;font-size:14px;white-space:pre-wrap}
+.chip.cat{background:#eef1f7;color:var(--navy)}
+.chip.estudio{background:#fff3cd;color:var(--warn)}
+.chip.aprobada{background:#e7f5ec;color:var(--ok)}
+.chip.descartada{background:#e9ebf0;color:#555}
+@media (max-width:520px){.prop{padding:14px;gap:10px}.prop .voto{width:60px}}

@@ -31,6 +31,7 @@
       <button type="button" data-tab="cobros">Cobros</button>
       <button type="button" data-tab="resumen">Resumen fabricante</button>
       <button type="button" data-tab="importar">Importar de la hoja</button>
+      <button type="button" data-tab="propuestas">Propuestas</button>
       <button type="button" data-tab="ajustes">Ajustes</button>
     </nav>
 
@@ -113,6 +114,37 @@
     </section>
 
     <!-- AJUSTES -->
+    <!-- PROPUESTAS -->
+    <section data-panel="propuestas" class="oculto">
+      <form class="panel" id="formProps">
+        <h2>Propuestas para el club</h2>
+        <p class="muted small">Página para socios y familias: <a href="/propuestas" target="_blank" id="enlaceProps">/propuestas</a>. Cualquiera puede entrar con su email (código de 6 cifras), proponer ideas y apoyar las de otros (un apoyo por persona y propuesta).</p>
+        <div class="grid2">
+          <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text);font-size:15px"><input type="checkbox" id="prEnvios" style="width:18px;height:18px"> Se admiten propuestas nuevas</label>
+          <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text);font-size:15px"><input type="checkbox" id="prVotacion" style="width:18px;height:18px"> Se pueden apoyar propuestas</label>
+        </div>
+        <div class="field" style="margin-top:10px"><label for="prIntro">Texto de presentación (opcional)</label><textarea id="prIntro" rows="3" maxlength="1000" placeholder="Con lo que recaudemos en la lotería del club queremos hacer mejoras que decidamos entre todos…"></textarea></div>
+        <div class="field"><label for="prCierre">Plazo (texto, opcional)</label><input type="text" id="prCierre" maxlength="120" placeholder="Ej.: hasta el 31 de enero"></div>
+        <button type="submit" class="btn btn-gold">Guardar</button>
+        <p class="ok" id="msgProps" role="status"></p>
+      </form>
+      <div class="stats" id="statsProps"></div>
+      <div class="panel">
+        <div class="filtros">
+          <div class="crece"><label for="prBuscar">Buscar</label><input type="search" id="prBuscar" placeholder="Título, autor, email…"></div>
+          <div><label for="prFiltro">Mostrar</label><select id="prFiltro"><option value="">Todas</option><option value="visible">Visibles</option><option value="oculta">Ocultas</option></select></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="prCsv">Descargar (CSV)</button>
+          <span class="ok" id="msgProps2" role="status"></span>
+        </div>
+        <div class="tabla-scroll">
+          <table class="adm">
+            <thead><tr><th class="num">Apoyos</th><th>Propuesta</th><th>Tema</th><th>Autor</th><th>Fecha</th><th>Valoración del club</th><th>Acciones</th></tr></thead>
+            <tbody id="filasProps"><tr><td colspan="7" class="muted">Cargando…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section data-panel="ajustes" class="oculto">
       <form class="panel" id="formAjustes">
         <h2>Ajustes de la zona privada</h2>
@@ -164,8 +196,8 @@
 </dialog>
 
 <script type="module">
-import { auth, db, storage, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, chipPago, totalDe, unidadesDe, numeroPedido, PRODUCTO, TALLAS, CATEGORIAS, ESTADO_PAGO } from './js/app.js';
-import { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { auth, db, storage, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, chipPago, totalDe, unidadesDe, numeroPedido, PRODUCTO, TALLAS, CATEGORIAS, ESTADO_PAGO, CATEGORIAS_PROP, MARCAS_PROP } from './js/app.js';
+import { collection, collectionGroup, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { ref, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
 
 let usuario, pedidos = [], editando = null, arrancado = false, cargado = false, urlAvisos = '';
@@ -194,6 +226,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   if (b.dataset.tab === 'resumen') pintarResumen();
   if (b.dataset.tab === 'cobros') pintarCobros();
   if (b.dataset.tab === 'ajustes') cargarAjustes();
+  if (b.dataset.tab === 'propuestas') arrancarPropuestas();
 });
 
 function arrancar() {
@@ -733,6 +766,99 @@ $('#formAdmin').onsubmit = async e => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return m.textContent = 'Email no válido.';
   try { await setDoc(doc(db, 'admins', email), { añadidoPor: usuario.email, fecha: serverTimestamp() }); $('#nuevoAdmin').value = ''; pintarAdmins(); }
   catch (e2) { m.textContent = 'No se ha podido añadir: ' + e2.message; }
+};
+
+// ---------- Propuestas para el club ----------
+let props = [], apoyosProp = new Map(), miembros = new Map(), propsArrancado = false;
+function arrancarPropuestas() {
+  if (propsArrancado) return; propsArrancado = true;
+  $('#enlaceProps').textContent = location.origin + '/propuestas';
+  getDoc(doc(db, 'config', 'propuestas')).then(s => {
+    const c = s.exists() ? s.data() : {};
+    $('#prEnvios').checked = !!c.envios; $('#prVotacion').checked = !!c.votacion;
+    $('#prIntro').value = c.intro || ''; $('#prCierre').value = c.cierre || '';
+  }).catch(e => console.warn(e));
+  const err = e => { console.error(e); $('#filasProps').textContent = ''; $('#filasProps').append(el('tr', {}, el('td', { colSpan: 7, className: 'err', textContent: 'No se han podido cargar: ' + e.message }))); };
+  onSnapshot(collection(db, 'propuestas'), s => { props = s.docs.map(d => ({ id: d.id, ...d.data() })); pintarProps(); }, err);
+  onSnapshot(collectionGroup(db, 'apoyos'), s => {
+    apoyosProp = new Map();
+    s.docs.forEach(d => { const id = d.ref.parent.parent.id; apoyosProp.set(id, (apoyosProp.get(id) || 0) + 1); });
+    pintarProps();
+  }, err);
+  onSnapshot(collection(db, 'miembros'), s => { miembros = new Map(s.docs.map(d => [d.id, d.data()])); pintarProps(); }, err);
+  ['#prBuscar', '#prFiltro'].forEach(x => $(x).oninput = pintarProps);
+}
+$('#formProps').onsubmit = async e => {
+  e.preventDefault();
+  const m = $('#msgProps'); m.className = 'ok'; m.textContent = 'Guardando…';
+  try {
+    await setDoc(doc(db, 'config', 'propuestas'), { envios: $('#prEnvios').checked, votacion: $('#prVotacion').checked,
+      intro: $('#prIntro').value.trim(), cierre: $('#prCierre').value.trim(), actualizado: serverTimestamp() }, { merge: true });
+    m.textContent = '✓ Guardado. Las familias lo ven al momento.';
+  } catch (e2) { console.error(e2); m.className = 'err'; m.textContent = 'No se ha podido guardar: ' + e2.message; }
+};
+const nApoyos = p => apoyosProp.get(p.id) || 0;
+function propsFiltradas() {
+  const q = norm($('#prBuscar').value), f = $('#prFiltro').value;
+  return props.filter(p => {
+    if (f && (p.estado || 'visible') !== f) return false;
+    const m = miembros.get(p.autorUid) || {};
+    if (q && !norm([p.titulo, p.descripcion, p.autorNombre, m.email, p.respuesta].join(' ')).includes(q)) return false;
+    return true;
+  }).sort((a, b) => nApoyos(b) - nApoyos(a) || (aFecha(b.creada) || 0) - (aFecha(a.creada) || 0));
+}
+function avisoProps(txt, error) { const m = $('#msgProps2'); m.className = error ? 'err' : 'ok'; m.textContent = txt; clearTimeout(avisoProps.t); avisoProps.t = setTimeout(() => m.textContent = '', 6000); }
+async function cambiarProp(p, datos) {
+  try { await updateDoc(doc(db, 'propuestas', p.id), datos); avisoProps('✓ Guardado.'); }
+  catch (e) { console.error(e); avisoProps('No se ha podido guardar: ' + e.message, true); }
+}
+function pintarProps() {
+  // No repintar mientras se escribe una respuesta (se perdería lo escrito); se repinta al salir del campo.
+  const foco = document.activeElement;
+  if (foco && foco.tagName === 'TEXTAREA' && $('#filasProps').contains(foco)) { foco.addEventListener('blur', () => setTimeout(pintarProps), { once: true }); return; }
+  const vis = props.filter(p => p.estado === 'visible');
+  const personas = new Set(props.map(p => p.autorUid));
+  const st = $('#statsProps'); st.textContent = '';
+  [[vis.length, 'propuestas visibles'], [props.length - vis.length, 'ocultas'], [personas.size, 'personas han propuesto'],
+   [[...apoyosProp.entries()].filter(([id]) => props.some(p => p.id === id)).reduce((s, [, n]) => s + n, 0), 'apoyos en total'], [miembros.size, 'personas han entrado']]
+    .forEach(([n, t]) => st.append(el('div', { className: 'stat' }, [el('b', { textContent: n }), el('span', { textContent: t })])));
+  const tb = $('#filasProps'); tb.textContent = '';
+  const lista = propsFiltradas();
+  if (!lista.length) { tb.append(el('tr', {}, el('td', { colSpan: 7, className: 'muted', textContent: props.length ? 'Ninguna con ese filtro.' : 'Todavía no hay propuestas.' }))); return; }
+  lista.forEach(p => {
+    const m = miembros.get(p.autorUid) || {};
+    const oculta = p.estado !== 'visible';
+    const marca = el('select', { style: 'font-size:14px;padding:6px' }, [['', 'Sin valorar'], ...Object.entries(MARCAS_PROP)].map(([v, t]) => el('option', { value: v, textContent: t, selected: (p.marca || '') === v })));
+    marca.onchange = () => cambiarProp(p, { marca: marca.value });
+    const resp = el('textarea', { rows: 2, maxLength: 600, value: p.respuesta || '', placeholder: 'Respuesta del club (la ve todo el mundo)', style: 'font-size:14px;padding:6px;margin-top:4px' });
+    resp.onchange = () => cambiarProp(p, { respuesta: resp.value.trim() });
+    const bOcultar = el('button', { type: 'button', className: 'btn btn-sm ' + (oculta ? 'btn-ok' : 'btn-ghost'), textContent: oculta ? 'Mostrar' : 'Ocultar' });
+    bOcultar.onclick = () => cambiarProp(p, { estado: oculta ? 'visible' : 'oculta' });
+    const bBorrar = el('button', { type: 'button', className: 'btn btn-sm btn-err', textContent: 'Borrar' });
+    bBorrar.onclick = async () => {
+      if (!confirm('¿Borrar para siempre «' + p.titulo + '» y sus ' + nApoyos(p) + ' apoyos? Si solo quieres que no se vea, usa Ocultar.')) return;
+      try {
+        const ap = await getDocs(collection(db, 'propuestas', p.id, 'apoyos'));
+        const b = writeBatch(db); ap.docs.forEach(d => b.delete(d.ref)); b.delete(doc(db, 'propuestas', p.id)); await b.commit();
+        avisoProps('✓ Borrada.');
+      } catch (e) { console.error(e); avisoProps('No se ha podido borrar: ' + e.message, true); }
+    };
+    tb.append(el('tr', { className: oculta ? 'anulada' : '' }, [
+      el('td', { className: 'num', textContent: nApoyos(p) }),
+      el('td', {}, [el('b', { textContent: p.titulo }), p.descripcion ? el('div', { className: 'mini', style: 'white-space:pre-wrap;max-width:420px', textContent: p.descripcion }) : null,
+        p.importe != null ? el('div', { className: 'mini', textContent: 'Coste aprox.: ' + euro(p.importe) }) : null]),
+      el('td', { textContent: CATEGORIAS_PROP[p.categoria] || p.categoria || '' }),
+      el('td', {}, [el('div', { textContent: p.autorNombre || '' }), el('div', { className: 'mini', textContent: m.email || '' })]),
+      el('td', { textContent: fechaTxt(p.creada, false) }),
+      el('td', { className: 'acc' }, [marca, resp]),
+      el('td', { className: 'acc' }, [bOcultar, bBorrar])
+    ]));
+  });
+}
+$('#prCsv').onclick = () => {
+  const filas = [['Apoyos', 'Título', 'Descripción', 'Tema', 'Coste aprox.', 'Autor', 'Email', 'Fecha', 'Visible', 'Valoración', 'Respuesta del club']];
+  propsFiltradas().forEach(p => { const m = miembros.get(p.autorUid) || {}; filas.push([nApoyos(p), p.titulo, p.descripcion, CATEGORIAS_PROP[p.categoria] || '', p.importe ?? '', p.autorNombre, m.email || '', fechaTxt(p.creada), p.estado === 'visible' ? 'Sí' : 'No', MARCAS_PROP[p.marca] || '', p.respuesta || '']); });
+  descargar('propuestas-crc.csv', filas);
 };
 </script>
 </body>
