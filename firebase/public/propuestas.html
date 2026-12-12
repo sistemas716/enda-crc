@@ -140,7 +140,13 @@ function pintarCabecera() {
   if (cfg.intro) $('#introTexto').textContent = cfg.intro;
   const objetivos = Array.isArray(cfg.objetivos) ? cfg.objetivos : OBJETIVOS_PROP;
   $('#listaObjetivos').textContent = '';
-  objetivos.forEach(o => $('#listaObjetivos').append(el('li', { textContent: o })));
+  objetivos.forEach((o, i) => {
+    // Si el objetivo ya es una propuesta del club, el botón lleva a ella para apoyarla.
+    const p = usuario && propuestaClub(i + 1, o);
+    const li = el('li', {}, [o, p ? el('small', { textContent: ' · ' + (apoyos.get(p.id) || 0) + ' 👍' }) : null]);
+    if (p) { li.className = 'enlace'; li.title = 'Ver y apoyar'; li.onclick = () => document.getElementById('prop-' + p.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    $('#listaObjetivos').append(li);
+  });
   $('#objetivos').classList.toggle('oculto', !objetivos.length);
   // Sin foto elegida en el panel se usa la del cartel de la rifa; si se quita en el panel, no se pone ninguna.
   const foto = cfg.foto === undefined ? FOTO_PROP : cfg.foto;
@@ -157,8 +163,11 @@ function pintarCabecera() {
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ms = v => { const d = aFecha(v); return d ? d.getTime() : Date.now(); };
 
+const propuestaClub = (n, titulo) => visibles.find(p => p.delClub && (p.orden === n || norm(p.titulo) === norm(titulo)));
+
 function pintar() {
   if (!usuario) return;
+  pintarCabecera();
   const todas = new Map();
   [...visibles, ...mias].forEach(p => todas.set(p.id, p));
   let lista = [...todas.values()];
@@ -168,6 +177,7 @@ function pintar() {
   if (q) lista = lista.filter(p => norm([p.titulo, p.descripcion, p.autorNombre, CATEGORIAS_PROP[p.categoria]].join(' ')).includes(q));
   const n = p => apoyos.get(p.id) || 0;
   lista.sort((a, b) =>
+    (!!b.delClub - !!a.delClub) || (a.delClub && b.delClub ? (a.orden || 99) - (b.orden || 99) : 0) ||
     (orden === 'mias' ? (b.autorUid === usuario.uid) - (a.autorUid === usuario.uid) : 0) ||
     (orden === 'recientes' ? ms(b.creada) - ms(a.creada) : n(b) - n(a) || ms(b.creada) - ms(a.creada)));
   const misVotos = [...misApoyos].filter(id => todas.has(id)).length;
@@ -188,7 +198,7 @@ function tarjeta(p, num) {
     title: apoyada ? 'Pulsa para quitar tu apoyo' : 'Apoyar esta propuesta', disabled: !cfg.votacion || oculta });
   btn.onclick = () => apoyar(p, apoyada, btn);
   const pie = el('div', { className: 'pie' }, [
-    el('span', { textContent: 'Propuesta de ' + (p.autorNombre || 'un miembro del club') + ' · ' + fechaTxt(p.creada, false) }),
+    el('span', { textContent: (p.delClub ? 'Propuesta del club' : 'Propuesta de ' + (p.autorNombre || 'un miembro del club')) + ' · ' + fechaTxt(p.creada, false) }),
     p.importe != null ? el('span', { textContent: 'Coste aprox.: ' + euro(p.importe) }) : null
   ]);
   if (mia) {
@@ -197,14 +207,15 @@ function tarjeta(p, num) {
     r.onclick = async () => { if (!confirm('¿Retirar tu propuesta «' + p.titulo + '»? Se borrará con sus apoyos.')) return; try { await deleteDoc(doc(db, 'propuestas', p.id)); } catch (e) { console.error(e); alert('No se ha podido retirar.'); } };
     pie.append(r);
   }
-  return el('article', { className: 'prop' + (oculta ? ' oculta' : '') }, [
+  return el('article', { id: 'prop-' + p.id, className: 'prop' + (oculta ? ' oculta' : '') + (p.delClub ? ' club' : '') }, [
     el('div', { className: 'voto' }, [el('b', { textContent: num }), el('span', { textContent: num === 1 ? 'apoyo' : 'apoyos' }), btn]),
     el('div', { className: 'cuerpo' }, [
       el('h3', { textContent: p.titulo }),
       el('div', { className: 'pie' }, [
+        p.delClub ? el('span', { className: 'chip listo', textContent: '🎯 Objetivo de la rifa' + (p.orden ? ' · ' + p.orden + 'º' : '') }) : null,
         el('span', { className: 'chip cat', textContent: CATEGORIAS_PROP[p.categoria] || 'Otra idea' }),
         p.marca && MARCAS_PROP[p.marca] ? el('span', { className: 'chip ' + p.marca, textContent: MARCAS_PROP[p.marca] }) : null,
-        mia ? el('span', { className: 'chip listo', textContent: 'Tuya' }) : null,
+        mia && !p.delClub ? el('span', { className: 'chip listo', textContent: 'Tuya' }) : null,
         oculta ? el('span', { className: 'chip anulada', textContent: 'Oculta por el club: solo la ves tú' }) : null
       ]),
       p.descripcion ? el('p', { className: 'desc', textContent: p.descripcion }) : null,

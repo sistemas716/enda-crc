@@ -124,7 +124,9 @@
           <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text);font-size:15px"><input type="checkbox" id="prVotacion" style="width:18px;height:18px"> Se pueden apoyar propuestas</label>
         </div>
         <div class="field" style="margin-top:10px"><label for="prIntro">Texto de presentación (opcional)</label><textarea id="prIntro" rows="3" maxlength="1000" placeholder="Con lo que recaudemos en la rifa del club queremos hacer mejoras que decidamos entre todos…"></textarea></div>
-        <div class="field"><label for="prObjetivos">Objetivos de la rifa (uno por línea, por orden de prioridad)</label><textarea id="prObjetivos" rows="3" maxlength="600"></textarea></div>
+        <div class="field"><label for="prObjetivos">Objetivos de la rifa (uno por línea, por orden de prioridad)</label><textarea id="prObjetivos" rows="3" maxlength="600"></textarea>
+          <p class="mini">Se ven arriba de la página. Para que se puedan apoyar, guarda y pulsa «Crear los objetivos como propuestas»: salen fijadas arriba como «Objetivo de la rifa», firmadas por el club.</p>
+          <button type="button" class="btn btn-navy btn-sm" id="prCrearObj">Crear los objetivos como propuestas</button></div>
         <div class="field"><label for="prFoto">Foto de cabecera</label>
           <img id="prFotoVer" class="oculto" alt="" style="display:block;max-width:360px;max-height:200px;border-radius:10px;margin-bottom:8px;object-fit:cover">
           <div class="subida"><input type="file" id="prFoto" accept="image/*"><button type="button" class="btn btn-ghost btn-sm oculto" id="prFotoQuitar">Quitar foto</button></div>
@@ -805,6 +807,21 @@ $('#formProps').onsubmit = async e => {
     m.textContent = '✓ Guardado. Las familias lo ven al momento.';
   } catch (e2) { console.error(e2); m.className = 'err'; m.textContent = 'No se ha podido guardar: ' + e2.message; }
 };
+const catObjetivo = t => /gimnas|material|bal[oó]n|equip/i.test(t) ? 'material' : /viaje|torneo/i.test(t) ? 'viajes' : /cena|fiesta|evento/i.test(t) ? 'social' : 'instalaciones';
+$('#prCrearObj').onclick = async () => {
+  const m = $('#msgProps'); m.className = 'ok';
+  const objetivos = $('#prObjetivos').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 10);
+  const nuevos = objetivos.map((t, i) => ({ t, orden: i + 1 })).filter(o => !props.some(p => p.delClub && norm(p.titulo) === norm(o.t)));
+  // Si ya existen, se actualiza su orden por si se ha cambiado la prioridad.
+  const b = writeBatch(db);
+  props.filter(p => p.delClub).forEach(p => { const i = objetivos.findIndex(t => norm(t) === norm(p.titulo)); if (i >= 0 && p.orden !== i + 1) b.update(doc(db, 'propuestas', p.id), { orden: i + 1 }); });
+  nuevos.forEach(o => b.set(doc(collection(db, 'propuestas')), {
+    titulo: o.t.slice(0, 100), descripcion: 'Uno de los objetivos de la rifa del club. Apóyalo si te parece prioritario.',
+    categoria: catObjetivo(o.t), importe: null, autorUid: usuario.uid, autorNombre: 'CRC Pozuelo Rugby', estado: 'visible',
+    delClub: true, orden: o.orden, creada: serverTimestamp(), actualizada: serverTimestamp() }));
+  try { await b.commit(); m.textContent = nuevos.length ? '✓ Creadas ' + nuevos.length + ' propuestas del club.' : '✓ Ya estaban creadas (orden actualizado).'; }
+  catch (e) { console.error(e); m.className = 'err'; m.textContent = 'No se han podido crear: ' + e.message; }
+};
 function verFoto(url) {
   $('#prFotoVer').classList.toggle('oculto', !url); if (url) $('#prFotoVer').src = url;
   $('#prFotoQuitar').classList.toggle('oculto', !url);
@@ -874,7 +891,7 @@ function pintarProps() {
     };
     tb.append(el('tr', { className: oculta ? 'anulada' : '' }, [
       el('td', { className: 'num', textContent: nApoyos(p) }),
-      el('td', {}, [el('b', { textContent: p.titulo }), p.descripcion ? el('div', { className: 'mini', style: 'white-space:pre-wrap;max-width:420px', textContent: p.descripcion }) : null,
+      el('td', {}, [p.delClub ? el('span', { className: 'chip listo', textContent: '🎯 Objetivo ' + (p.orden || '') + 'º' }) : null, el('b', { textContent: ' ' + p.titulo }), p.descripcion ? el('div', { className: 'mini', style: 'white-space:pre-wrap;max-width:420px', textContent: p.descripcion }) : null,
         p.importe != null ? el('div', { className: 'mini', textContent: 'Coste aprox.: ' + euro(p.importe) }) : null]),
       el('td', { textContent: CATEGORIAS_PROP[p.categoria] || p.categoria || '' }),
       el('td', {}, [el('div', { textContent: p.autorNombre || '' }), el('div', { className: 'mini', textContent: m.email || '' })]),
