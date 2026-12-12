@@ -123,7 +123,12 @@
           <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text);font-size:15px"><input type="checkbox" id="prEnvios" style="width:18px;height:18px"> Se admiten propuestas nuevas</label>
           <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--text);font-size:15px"><input type="checkbox" id="prVotacion" style="width:18px;height:18px"> Se pueden apoyar propuestas</label>
         </div>
-        <div class="field" style="margin-top:10px"><label for="prIntro">Texto de presentación (opcional)</label><textarea id="prIntro" rows="3" maxlength="1000" placeholder="Con lo que recaudemos en la lotería del club queremos hacer mejoras que decidamos entre todos…"></textarea></div>
+        <div class="field" style="margin-top:10px"><label for="prIntro">Texto de presentación (opcional)</label><textarea id="prIntro" rows="3" maxlength="1000" placeholder="Con lo que recaudemos en la rifa del club queremos hacer mejoras que decidamos entre todos…"></textarea></div>
+        <div class="field"><label for="prObjetivos">Objetivos de la rifa (uno por línea, por orden de prioridad)</label><textarea id="prObjetivos" rows="3" maxlength="600"></textarea></div>
+        <div class="field"><label for="prFoto">Foto de cabecera</label>
+          <img id="prFotoVer" class="oculto" alt="" style="display:block;max-width:360px;max-height:200px;border-radius:10px;margin-bottom:8px;object-fit:cover">
+          <div class="subida"><input type="file" id="prFoto" accept="image/*"><button type="button" class="btn btn-ghost btn-sm oculto" id="prFotoQuitar">Quitar foto</button></div>
+          <p class="mini">JPG o PNG de hasta 8 MB. Se ve arriba de la página, también antes de entrar. Se cambia al momento.</p></div>
         <div class="field"><label for="prCierre">Plazo (texto, opcional)</label><input type="text" id="prCierre" maxlength="120" placeholder="Ej.: hasta el 31 de enero"></div>
         <button type="submit" class="btn btn-gold">Guardar</button>
         <p class="ok" id="msgProps" role="status"></p>
@@ -196,9 +201,9 @@
 </dialog>
 
 <script type="module">
-import { auth, db, storage, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, chipPago, totalDe, unidadesDe, numeroPedido, PRODUCTO, TALLAS, CATEGORIAS, ESTADO_PAGO, CATEGORIAS_PROP, MARCAS_PROP } from './js/app.js';
+import { auth, db, storage, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, chipPago, totalDe, unidadesDe, numeroPedido, PRODUCTO, TALLAS, CATEGORIAS, ESTADO_PAGO, CATEGORIAS_PROP, MARCAS_PROP, OBJETIVOS_PROP, FOTO_PROP } from './js/app.js';
 import { collection, collectionGroup, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
-import { ref, getDownloadURL } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
+import { ref, getDownloadURL, uploadBytes } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-storage.js';
 
 let usuario, pedidos = [], editando = null, arrancado = false, cargado = false, urlAvisos = '';
 
@@ -777,6 +782,8 @@ function arrancarPropuestas() {
     const c = s.exists() ? s.data() : {};
     $('#prEnvios').checked = !!c.envios; $('#prVotacion').checked = !!c.votacion;
     $('#prIntro').value = c.intro || ''; $('#prCierre').value = c.cierre || '';
+    $('#prObjetivos').value = (Array.isArray(c.objetivos) ? c.objetivos : OBJETIVOS_PROP).join('\n');
+    verFoto(c.foto === undefined ? FOTO_PROP : c.foto);
   }).catch(e => console.warn(e));
   const err = e => { console.error(e); $('#filasProps').textContent = ''; $('#filasProps').append(el('tr', {}, el('td', { colSpan: 7, className: 'err', textContent: 'No se han podido cargar: ' + e.message }))); };
   onSnapshot(collection(db, 'propuestas'), s => { props = s.docs.map(d => ({ id: d.id, ...d.data() })); pintarProps(); }, err);
@@ -793,9 +800,31 @@ $('#formProps').onsubmit = async e => {
   const m = $('#msgProps'); m.className = 'ok'; m.textContent = 'Guardando…';
   try {
     await setDoc(doc(db, 'config', 'propuestas'), { envios: $('#prEnvios').checked, votacion: $('#prVotacion').checked,
-      intro: $('#prIntro').value.trim(), cierre: $('#prCierre').value.trim(), actualizado: serverTimestamp() }, { merge: true });
+      intro: $('#prIntro').value.trim(), cierre: $('#prCierre').value.trim(),
+      objetivos: $('#prObjetivos').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 10), actualizado: serverTimestamp() }, { merge: true });
     m.textContent = '✓ Guardado. Las familias lo ven al momento.';
   } catch (e2) { console.error(e2); m.className = 'err'; m.textContent = 'No se ha podido guardar: ' + e2.message; }
+};
+function verFoto(url) {
+  $('#prFotoVer').classList.toggle('oculto', !url); if (url) $('#prFotoVer').src = url;
+  $('#prFotoQuitar').classList.toggle('oculto', !url);
+}
+$('#prFoto').onchange = async () => {
+  const f = $('#prFoto').files[0]; const m = $('#msgProps'); if (!f) return;
+  if (!f.type.startsWith('image/') || f.size >= 8 * 1024 * 1024) { m.className = 'err'; m.textContent = 'Elige una imagen de menos de 8 MB.'; return; }
+  m.className = 'ok'; m.textContent = 'Subiendo foto…';
+  try {
+    const r = ref(storage, 'portadas/propuestas-' + Date.now() + '.' + (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, ''));
+    await uploadBytes(r, f, { contentType: f.type });
+    const url = await getDownloadURL(r);
+    await setDoc(doc(db, 'config', 'propuestas'), { foto: url, fotoRuta: r.fullPath }, { merge: true });
+    verFoto(url); m.textContent = '✓ Foto puesta.';
+  } catch (e) { console.error(e); m.className = 'err'; m.textContent = 'No se ha podido subir la foto: ' + e.message; }
+  $('#prFoto').value = '';
+};
+$('#prFotoQuitar').onclick = async () => {
+  try { await setDoc(doc(db, 'config', 'propuestas'), { foto: '', fotoRuta: '' }, { merge: true }); verFoto(''); $('#msgProps').className = 'ok'; $('#msgProps').textContent = '✓ Foto quitada.'; }
+  catch (e) { $('#msgProps').className = 'err'; $('#msgProps').textContent = 'No se ha podido quitar: ' + e.message; }
 };
 const nApoyos = p => apoyosProp.get(p.id) || 0;
 function propsFiltradas() {

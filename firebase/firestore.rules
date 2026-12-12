@@ -26,7 +26,8 @@ service cloud.firestore {
     // config/contador: último número de pedido.
     // config/privado: clave compartida con el servicio de avisos (solo admins).
     match /config/{id} {
-      allow read: if conectado() && (id == 'tienda' || id == 'propuestas' || esAdmin());
+      // config/propuestas (textos, objetivos y foto de la página de propuestas) se ve también sin entrar.
+      allow read: if id == 'propuestas' || (conectado() && (id == 'tienda' || esAdmin()));
       allow write: if esAdmin();
     }
 
@@ -89,9 +90,9 @@ service cloud.firestore {
       allow update: if esAdmin() || (esSuyo() && (subeJustificante() || cambiaTalla()));
     }
 
-    // ---------- Propuestas para el club (qué hacer con lo recaudado en la lotería) ----------
+    // ---------- Propuestas para el club (qué hacer con lo recaudado en la rifa) ----------
     // Puede participar cualquiera que entre con su email (código de 6 cifras).
-    // config/propuestas: { envios: bool, votacion: bool, intro, cierre }  (solo la escriben los admins)
+    // config/propuestas: { envios: bool, votacion: bool, intro, cierre, objetivos: [texto], foto: url }  (solo la escriben los admins)
     // miembros/{uid}: { email, nombre }  nombre con el que firma sus propuestas (el email no lo ve nadie más)
     // propuestas/{id}: { titulo, descripcion, categoria, importe, autorUid, autorNombre, estado, creada, actualizada,
     //                    marca, respuesta }  (estado 'visible' | 'oculta'; marca y respuesta solo las pone el club)

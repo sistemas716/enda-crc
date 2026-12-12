@@ -41,6 +41,9 @@ export const CATEGORIAS_PROP = {
   instalaciones: 'Instalaciones y campo', material: 'Material deportivo', cantera: 'Escuela y cantera',
   viajes: 'Viajes y torneos', social: 'Vida social y eventos', otro: 'Otra idea'
 };
+// Objetivos de la rifa por orden de prioridad, mientras no se cambien en el panel.
+export const OBJETIVOS_PROP = ['Videomarcador', 'Carpa', 'Material de gimnasio'];
+export const FOTO_PROP = '/img/rifa-clasico.jpg';
 export const MARCAS_PROP = { estudio: 'En estudio', aprobada: 'Aprobada', descartada: 'Descartada' };
 
 // ---------- Utilidades ----------

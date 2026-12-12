@@ -18,9 +18,14 @@
   </div>
 </header>
 <main class="wrap">
-  <div class="panel" id="intro">
+  <div class="panel intro-prop" id="intro">
+    <img id="introFoto" class="oculto" alt="CRC Pozuelo Rugby">
     <h2>Tu idea cuenta</h2>
-    <p id="introTexto">Con lo que recaudemos en la lotería del club queremos hacer mejoras que decidamos entre todos. Propón en qué gastarlo y apoya las ideas de los demás que más te gusten.</p>
+    <p id="introTexto">Con lo que recaudemos en la rifa del club queremos hacer mejoras que decidamos entre todos. Propón en qué gastarlo y apoya las ideas de los demás que más te gusten.</p>
+    <div id="objetivos" class="oculto">
+      <h3>Objetivos de la rifa</h3>
+      <ol class="objetivos" id="listaObjetivos"></ol>
+    </div>
     <p class="muted small" id="introEstado"></p>
   </div>
   <div class="panel estrecho" id="acceso"></div>
@@ -64,11 +69,15 @@
 </dialog>
 
 <script type="module">
-import { db, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, CATEGORIAS_PROP, MARCAS_PROP } from './js/app.js';
+import { db, iniciarAcceso, pintarSesion, $, el, euro, fechaTxt, aFecha, CATEGORIAS_PROP, MARCAS_PROP, OBJETIVOS_PROP, FOTO_PROP } from './js/app.js';
 import { collection, collectionGroup, query, where, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 let usuario, miNombre = '', cfg = {}, visibles = [], mias = [], apoyos = new Map(), misApoyos = new Set(), editando = null, arrancado = false;
 const quitar = [];
+
+// Textos, objetivos y foto: se ven también antes de entrar.
+onSnapshot(doc(db, 'config', 'propuestas'), s => { cfg = s.exists() ? s.data() : {}; pintarCabecera(); pintar(); }, e => console.warn(e));
+pintarCabecera();
 
 for (const [k, v] of Object.entries(CATEGORIAS_PROP)) { $('#fCat').append(el('option', { value: k, textContent: v })); $('#pCat').append(el('option', { value: k, textContent: v })); }
 
@@ -112,7 +121,6 @@ function empezar() {
   if (arrancado) return pintar();
   arrancado = true;
   const error = e => { console.error(e); $('#lista').textContent = ''; $('#lista').append(el('p', { className: 'err', textContent: 'No se han podido cargar las propuestas. Recarga la página.' })); };
-  quitar.push(onSnapshot(doc(db, 'config', 'propuestas'), s => { cfg = s.exists() ? s.data() : {}; pintarCabecera(); pintar(); }, e => console.warn(e)));
   quitar.push(onSnapshot(query(collection(db, 'propuestas'), where('estado', '==', 'visible')), s => { visibles = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); }, error));
   // Las mías, también si el club las ha ocultado.
   quitar.push(onSnapshot(query(collection(db, 'propuestas'), where('autorUid', '==', usuario.uid)), s => { mias = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); }, error));
@@ -130,6 +138,14 @@ function empezar() {
 
 function pintarCabecera() {
   if (cfg.intro) $('#introTexto').textContent = cfg.intro;
+  const objetivos = Array.isArray(cfg.objetivos) ? cfg.objetivos : OBJETIVOS_PROP;
+  $('#listaObjetivos').textContent = '';
+  objetivos.forEach(o => $('#listaObjetivos').append(el('li', { textContent: o })));
+  $('#objetivos').classList.toggle('oculto', !objetivos.length);
+  // Sin foto elegida en el panel se usa la del cartel de la rifa; si se quita en el panel, no se pone ninguna.
+  const foto = cfg.foto === undefined ? FOTO_PROP : cfg.foto;
+  $('#introFoto').classList.toggle('oculto', !foto);
+  if (foto && $('#introFoto').getAttribute('src') !== foto) $('#introFoto').src = foto;
   const partes = [];
   partes.push(cfg.envios ? 'Se admiten propuestas nuevas.' : 'Ahora mismo no se admiten propuestas nuevas.');
   partes.push(cfg.votacion ? 'Puedes apoyar las propuestas que quieras (un apoyo por propuesta).' : 'El apoyo a propuestas está cerrado.');
