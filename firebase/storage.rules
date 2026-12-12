@@ -26,5 +26,13 @@ service firebase.storage {
             || request.resource.contentType == 'application/pdf');
       allow update, delete: if esAdmin();
     }
+
+    // Foto de la página de propuestas: la ve cualquiera y solo la cambian los administradores.
+    match /portadas/{archivo} {
+      allow read: if true;
+      allow write: if esAdmin()
+        && (request.resource == null
+            || (request.resource.size < 8 * 1024 * 1024 && request.resource.contentType.matches('image/.*')));
+    }
   }
 }
